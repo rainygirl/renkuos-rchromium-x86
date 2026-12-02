@@ -17,6 +17,7 @@
 #include "content/shell/browser/shell_platform_data_aura.h"
 #include "ui/aura/env.h"
 #include "ui/aura/window.h"
+#include "ui/aura/layout_manager.h"
 #include "ui/aura/window_event_dispatcher.h"
 
 #if BUILDFLAG(IS_HAIKU)
@@ -274,6 +275,56 @@ class ShellHostCloseObserver : public aura::WindowTreeHostObserver {
   raw_ptr<aura::WindowTreeHost> host_;
 };
 
+// Upstream (shell_platform_delegate_views.cc) relies on the Views toolkit's
+// own layout to keep a Shell's WebContents filling its window. This file --
+// the aura path Haiku has to use instead, since there is no Views backend
+// here -- never needed that: upstream only exercises it for
+// --run-web-tests, where a window is sized once at creation and never
+// touched again (Shell::SetContentsBounds() only forwards to
+// ResizeWebContent() under IsRunWebTestsSwitchPresent()). A real,
+// interactively resized window therefore had nothing keeping the
+// WebContents' aura::Window in sync with its parent's bounds: it kept
+// whatever size SetContents() gave it once, forever, no matter how the
+// BWindow -- and the parent aura window wrapping it -- was dragged
+// afterwards. The browser-side canvas and BView still resized correctly
+// (HaikuWindow/HaikuContentView own that, independently of this), so the
+// symptom was a window that grew or shrank while the page inside it did
+// neither: a blank margin on grow, clipped content on shrink.
+class ShellContentFillLayoutManager : public aura::LayoutManager {
+ public:
+  explicit ShellContentFillLayoutManager(aura::Window* container)
+      : container_(container) {}
+  ~ShellContentFillLayoutManager() override = default;
+
+  ShellContentFillLayoutManager(const ShellContentFillLayoutManager&) = delete;
+  ShellContentFillLayoutManager& operator=(
+      const ShellContentFillLayoutManager&) = delete;
+
+  void OnWindowResized() override { Relayout(); }
+  void OnWindowAddedToLayout(aura::Window* child) override { Relayout(); }
+  void OnWillRemoveWindowFromLayout(aura::Window* child) override {}
+  void OnWindowRemovedFromLayout(aura::Window* child) override {}
+  void OnChildWindowVisibilityChanged(aura::Window* child,
+                                      bool visible) override {}
+  void SetChildBounds(aura::Window* child,
+                      const gfx::Rect& requested_bounds) override {
+    // ResizeWebContent()'s web-test-only path asks for an explicit size;
+    // honouring it is harmless (Relayout() below keeps it correct on every
+    // real resize regardless, which is the case upstream never had to
+    // handle in this file).
+    SetChildBoundsDirect(child, requested_bounds);
+  }
+
+ private:
+  void Relayout() {
+    const gfx::Rect fill(container_->bounds().size());
+    for (aura::Window* child : container_->children())
+      SetChildBoundsDirect(child, fill);
+  }
+
+  raw_ptr<aura::Window> container_;
+};
+
 }  // namespace
 #endif  // BUILDFLAG(IS_HAIKU)
 
@@ -373,6 +424,11 @@ void ShellPlatformDelegate::CreatePlatformWindow(
   aura->ShowWindow();
 
   shell_data.window = aura->host()->window();
+#if BUILDFLAG(IS_HAIKU)
+  // See ShellContentFillLayoutManager above for why this is needed at all.
+  shell_data.window->SetLayoutManager(
+      std::make_unique<ShellContentFillLayoutManager>(shell_data.window));
+#endif
 }
 
 gfx::NativeWindow ShellPlatformDelegate::GetNativeWindow(Shell* shell) {
