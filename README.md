@@ -134,7 +134,7 @@ From a shell:
   of V8 on every link of this target, and the repair that follows is not
   enough on its own -- a repaired binary still crashed seven runs of ten on
   x.com. Link with lld instead (`pkgman install llvm19_x86_lld`, then
-  `RCHROMIUM_LLD=1`; see `AGENTS.md`), or install from
+  `RCHROMIUM_LLD=1`; see `docs/history/2026-08-chromium87-setup-and-status.md`), or install from
   `/boot/home/content_shell.last-good`, which is always a verified build.
 - **Text does not appear / the browser exits as soon as a page shows text.**
   `/boot/home/rchromium-fonts.conf` is missing or unreadable. Re-run the

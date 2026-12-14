@@ -132,7 +132,7 @@ sh install.sh /path/to/dir/with/content_shell
   表示する。** 指定したバイナリは壊れたリンク出力です (このマシンのリンカは
   V8 の一部を壊すことがあります)。検証済みビルドからインストールしてください --
   `/boot/home/content_shell.last-good` は常に検証済みです -- または検証付き
-  リンクスクリプトで再ビルドしてください (`AGENTS.md`)。
+  リンクスクリプトで再ビルドしてください (`docs/history/2026-08-chromium87-setup-and-status.md`)。
 - **文字が表示されない / ページに文字が出るとすぐブラウザが終了する。**
   `/boot/home/rchromium-fonts.conf` がないか読めません。インストーラを再実行
   するか、`assets/rchromium-fonts.conf` を手でそこにコピーしてください。

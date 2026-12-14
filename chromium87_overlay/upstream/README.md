@@ -90,7 +90,7 @@ already present there.
   as an order-only data_dep of content_shell's link step, gated on
   `is_win || is_linux || is_chromeos`. Because Haiku is treated as
   `is_linux = true` (BUILDCONFIG.gn, not our patch -- see "Build
-  configuration" in AGENTS.md), this pulls crashpad_handler in for Haiku too.
+  configuration" in docs/history/2026-08-chromium87-setup-and-status.md), this pulls crashpad_handler in for Haiku too.
   `handler_main.cc` dispatches its actual implementation with
   `OS_LINUX || OS_CHROMEOS || OS_ANDROID` / `OS_APPLE` / `OS_WIN` branches;
   Haiku matches none of them (`OS_LINUX` and `OS_HAIKU` are mutually

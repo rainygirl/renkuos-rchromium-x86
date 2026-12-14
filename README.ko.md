@@ -126,7 +126,7 @@ sh install.sh /path/to/dir/with/content_shell
   합니다.** 지정한 바이너리가 손상된 링크 결과물입니다(이 머신의 링커가 V8
   일부를 손상시킬 수 있음). 검증된 빌드로 설치하세요 --
   `/boot/home/content_shell.last-good`은 항상 검증된 빌드입니다 -- 또는
-  검증 링크 스크립트로 다시 빌드하세요(`AGENTS.md`).
+  검증 링크 스크립트로 다시 빌드하세요(`docs/history/2026-08-chromium87-setup-and-status.md`).
 - **글자가 보이지 않거나 / 페이지에 글자가 나타나자마자 브라우저가 종료됩니다.**
   `/boot/home/rchromium-fonts.conf`가 없거나 읽을 수 없습니다. 설치
   스크립트를 다시 실행하거나 `assets/rchromium-fonts.conf`를 직접 복사하세요.

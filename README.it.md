@@ -137,7 +137,7 @@ Da una shell:
   Il binario indicato e' l'output di un link danneggiato (il linker di questa
   macchina puo' corrompere parte di V8). Installa invece da una build
   verificata -- `/boot/home/content_shell.last-good` lo e' sempre -- oppure
-  ricompila con lo script di link verificato (`AGENTS.md`).
+  ricompila con lo script di link verificato (`docs/history/2026-08-chromium87-setup-and-status.md`).
 - **Il testo non appare / il browser si chiude appena una pagina mostra del
   testo.** `/boot/home/rchromium-fonts.conf` manca o non e' leggibile. Riesegui
   l'installer, oppure copia a mano `assets/rchromium-fonts.conf` in quel
