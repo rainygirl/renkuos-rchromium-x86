@@ -155,8 +155,8 @@ profilo, `~/config/settings/RChromium/Extensions`, una cartella per estensione
 non compressa; `--load-extension=<dir>` ne carica una per una sola esecuzione.
 Ogni estensione con un'azione ha un pulsante nella barra degli strumenti con il
 suo badge; un clic apre il suo popup in una piccola finestra. Funzionano `tabs`,
-`action`, `webNavigation`, `declarativeNetRequest`, `storage`, `scripting` e gli
-script di contenuto; `chrome.cookies` non ancora, in questa build. I font per
+`action`, `webNavigation`, `declarativeNetRequest`, `storage`, `scripting`, gli
+script di contenuto e `chrome.cookies` (dalla revisione -26). I font per
 l'arabo e per le emoji a colori sono nel pacchetto.
 
 Le pagine sono disegnate in processi propri, che rinunciano ai privilegi di root

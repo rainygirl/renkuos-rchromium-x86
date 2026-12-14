@@ -152,8 +152,7 @@ profile, `~/config/settings/RChromium/Extensions`, one unpacked extension per
 folder; `--load-extension=<dir>` loads one for a single run. Each one with an
 action gets a toolbar button with its badge; a click opens its popup in a small
 window. `tabs`, `action`, `webNavigation`, `declarativeNetRequest`, `storage`,
-`scripting` and content scripts work; `chrome.cookies` does not yet on this
-build. Arabic and colour emoji fonts come with the package.
+`scripting`, content scripts and `chrome.cookies` (from revision -26) work. Arabic and colour emoji fonts come with the package.
 
 Pages render in their own processes, and those drop root before they touch web
 content, so a compromised page cannot write your files; it is not a full

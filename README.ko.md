@@ -142,8 +142,8 @@ Chrome 확장(Manifest V3)은 프로필의 `Extensions` 폴더
 (`~/config/settings/RChromium/Extensions`)에서 불러옵니다. 압축을 푼 확장 하나가 폴더
 하나입니다. `--load-extension=<dir>`로 한 번만 불러올 수도 있습니다. action이 있는 확장은
 툴바에 배지가 붙은 버튼이 생기고, 누르면 팝업이 작은 창으로 열립니다. `tabs`, `action`,
-`webNavigation`, `declarativeNetRequest`, `storage`, `scripting`, 콘텐츠 스크립트가
-동작하고, `chrome.cookies`는 이 빌드에서 아직 지원하지 않습니다. 아랍어와 컬러 이모지
+`webNavigation`, `declarativeNetRequest`, `storage`, `scripting`, 콘텐츠 스크립트,
+`chrome.cookies`(-26판부터)가 동작합니다. 아랍어와 컬러 이모지
 폰트가 패키지에 들어 있습니다.
 
 페이지는 각자의 프로세스에서 렌더링되고, 이 프로세스는 웹 콘텐츠를 다루기 전에 root 권한을
