@@ -6,8 +6,8 @@ called `get_system_info()` successfully.
     cross-compiled on arm64, running on Haiku
     cpus=2  max_pages=521550
 
-This matters because of where Chromium gets built. AGENTS.md concluded "build
-on the VAIO" (now docs/history/2026-08-vaio-build-wedges-and-tooling.md), and that conclusion stands for what it measured -- QEMU
+This matters because of where Chromium gets built. An earlier note concluded
+"build on the VAIO" (now docs/history/2026-08-vaio-build-wedges-and-tooling.md), and that conclusion stands for what it measured -- QEMU
 emulating a whole x86 Haiku on Apple Silicon, at 2.6x the Atom's time per
 object. Cross-compiling is a different arrangement: the compiler runs native
 on the host and only its output is for Haiku. Ten cores at 56 ms per object

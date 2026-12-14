@@ -9,8 +9,7 @@
 제공하며, 날짜별로 묶인 검색 가능한 북마크를 저장하고, 파란 Chromium
 아이콘으로 데스크톱에 설치됩니다.
 
-이 문서는 최종 사용자용 설치 안내입니다. 소스 빌드, 포팅 노트 등 개발자용
-내용은 [`AGENTS.md`](AGENTS.md)에 있습니다.
+이 문서는 최종 사용자용 설치 안내입니다.
 
 ![VAIO P의 R Chromium에서 렌더링된 한국어 위키백과](docs/screenshots/x86-wikipedia.png)
 
@@ -24,8 +23,7 @@
   `NotoSansCJKjp-VF.otf`). 한글은 CJK 글꼴로 렌더링됩니다.
 - 빌드된 R Chromium (`content_shell` 바이너리와 같은 위치의
   `content_shell.pak`, `icudtl.dat`, `locales/`). 이 저장소의 빌드 트리가
-  있다면 이미 들어 있습니다. 없다면 [`AGENTS.md`](AGENTS.md)의 설명대로
-  빌드하세요.
+  있다면 이미 들어 있습니다.
 
 ## pkgman으로 설치
 
@@ -70,8 +68,8 @@ sh install.sh
 sh install.sh /path/to/dir/with/content_shell
 ```
 
-(소스에서 빌드하는 일은 별도의 훨씬 긴 작업입니다 -- [`AGENTS.md`](AGENTS.md)
-참고. 설치 스크립트는 이미 빌드된 바이너리를 설치합니다.)
+(소스에서 빌드하는 일은 별도의 훨씬 긴 작업입니다. 설치 스크립트는 이미
+빌드된 바이너리를 설치합니다.)
 
 ## 실행
 

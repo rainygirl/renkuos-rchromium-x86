@@ -9,8 +9,7 @@ Haiku 自身のウィンドウシステム上で動作します。JavaScript を
 日付ごとにまとめられた検索可能なブックマークを保存し、青い Chromium アイコンで
 デスクトップにインストールされます。
 
-このファイルはエンドユーザー向けのインストールガイドです。ソースからのビルド、
-移植メモ、その他開発者向けの内容は [`AGENTS.md`](AGENTS.md) にあります。
+このファイルはエンドユーザー向けのインストールガイドです。
 
 ![VAIO P 上の R Chromium で描画された韓国語版 Wikipedia](docs/screenshots/x86-wikipedia.png)
 
@@ -24,8 +23,7 @@ Haiku 自身のウィンドウシステム上で動作します。JavaScript を
   `NotoSansCJKjp-VF.otf`)。ハングルは CJK フォントで描画されます。
 - ビルド済みの R Chromium (`content_shell` バイナリと、同じ場所にある
   `content_shell.pak`、`icudtl.dat`、`locales/`)。このリポジトリのビルドツリーが
-  あればすでに含まれています。ない場合は [`AGENTS.md`](AGENTS.md) の説明に
-  従ってビルドしてください。
+  あればすでに含まれています。
 
 ## pkgman でインストール
 
@@ -72,9 +70,8 @@ sh install.sh
 sh install.sh /path/to/dir/with/content_shell
 ```
 
-(ソースからそのビルドを作る作業は別の、はるかに長い作業です --
-[`AGENTS.md`](AGENTS.md) を参照。インストーラはビルド済みバイナリを
-インストールします。)
+(ソースからそのビルドを作る作業は別の、はるかに長い作業です。インストーラは
+ビルド済みバイナリをインストールします。)
 
 ## 実行
 

@@ -8,3 +8,5 @@ out/
 *.a
 __pycache__/
 *.pyc
+AGENTS.md
+AGENTS.ko.md

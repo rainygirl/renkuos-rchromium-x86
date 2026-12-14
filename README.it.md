@@ -9,9 +9,7 @@ strumenti nativa con pulsanti Indietro / Avanti / Ricarica a sole icone e un
 campo indirizzo, conserva segnalibri raggruppati per data e ricercabili, e si
 installa sul Desktop con l'icona blu di Chromium.
 
-Questo file e' la guida all'installazione per l'utente finale. La compilazione
-dai sorgenti, le note sul porting e tutto il resto per gli sviluppatori si
-trovano in [`AGENTS.md`](AGENTS.md).
+Questo file e' la guida all'installazione per l'utente finale.
 
 ![Wikipedia in coreano renderizzata in R Chromium sul VAIO P](docs/screenshots/x86-wikipedia.png)
 
@@ -26,8 +24,7 @@ trovano in [`AGENTS.md`](AGENTS.md).
   `/boot/system/data/fonts`). L'hangul viene renderizzato tramite il font CJK.
 - Una build di R Chromium (il binario `content_shell` con `content_shell.pak`,
   `icudtl.dat` e `locales/` accanto). Se disponi dell'albero di build di questo
-  repository e' gia' presente; altrimenti compilala come descritto in
-  [`AGENTS.md`](AGENTS.md).
+  repository e' gia' presente.
 
 ## Installazione con pkgman
 
@@ -75,9 +72,8 @@ sua directory:
 sh install.sh /path/to/dir/with/content_shell
 ```
 
-(Produrre quella build dai sorgenti e' un lavoro separato e molto piu' lungo --
-vedi [`AGENTS.md`](AGENTS.md). L'installer installa un binario gia'
-compilato.)
+(Produrre quella build dai sorgenti e' un lavoro separato e molto piu' lungo.
+L'installer installa un binario gia' compilato.)
 
 ## Esecuzione
 

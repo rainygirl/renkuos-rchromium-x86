@@ -8,8 +8,7 @@ news.naver.com, news.google.co.kr), has a native toolbar with icon-only
 Back / Forward / Reload buttons and an address field, keeps date-grouped,
 searchable bookmarks, and installs on the Desktop with the blue Chromium icon.
 
-This file is the end-user install guide. Building from source, porting notes
-and everything else for developers live in [`AGENTS.md`](AGENTS.md).
+This file is the end-user install guide.
 
 ![Korean Wikipedia rendered in R Chromium on the VAIO P](docs/screenshots/x86-wikipedia.png)
 
@@ -22,8 +21,7 @@ and everything else for developers live in [`AGENTS.md`](AGENTS.md).
   `/boot/system/data/fonts`). Hangul renders through the CJK face.
 - A built R Chromium (the `content_shell` binary with `content_shell.pak`,
   `icudtl.dat` and `locales/` beside it). If you have this repository's build
-  tree it is already there; otherwise build it as described in
-  [`AGENTS.md`](AGENTS.md).
+  tree it is already there.
 
 ## Install with pkgman
 
@@ -70,8 +68,8 @@ If your build is somewhere other than the default, pass its directory:
 sh install.sh /path/to/dir/with/content_shell
 ```
 
-(Producing that build from source is a separate, much longer job -- see
-[`AGENTS.md`](AGENTS.md). The installer installs an already-built binary.)
+(Producing that build from source is a separate, much longer job. The
+installer installs an already-built binary.)
 
 ## Run
 
