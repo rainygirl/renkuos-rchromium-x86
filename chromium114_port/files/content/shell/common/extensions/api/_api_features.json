@@ -10,6 +10,10 @@
     "dependencies": ["manifest:action"],
     "contexts": ["blessed_extension"]
   },
+  "cookies": {
+    "dependencies": ["permission:cookies"],
+    "contexts": ["blessed_extension"]
+  },
   "extension": {
     "channel": "stable",
     "extension_types": ["extension", "legacy_packaged_app"],

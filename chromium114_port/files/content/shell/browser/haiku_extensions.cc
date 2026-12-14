@@ -77,6 +77,7 @@
 #include "extensions/shell/browser/shell_prefs.h"
 #include "content/shell/common/extensions/rch_extensions_client.h"
 #include "content/shell/browser/extensions/shell_action_api.h"
+#include "content/shell/browser/extensions/shell_cookies_api.h"
 #include "content/shell/browser/extensions/shell_extensions_browser_api_provider.h"
 #include "content/shell/browser/extensions/shell_tabs.h"
 #include "content/shell/browser/haiku_toolbar.h"
@@ -113,6 +114,8 @@ struct State {
   std::unique_ptr<PrefService> local_state;
   std::unique_ptr<PrefService> user_prefs;
   BrowserContext* browser_context = nullptr;
+  // cookies.onChanged, from the context's cookie manager.
+  std::unique_ptr<extensions::ShellCookiesEventRouter> cookies_event_router;
 };
 
 State& state() {
@@ -419,6 +422,8 @@ void Init(BrowserContext* browser_context) {
       extensions::ExtensionSystem::Get(browser_context));
   system->InitForRegularProfile(true /* extensions_enabled */);
   Toolbar() = std::make_unique<ActionToolbar>(browser_context);
+  s.cookies_event_router =
+      std::make_unique<extensions::ShellCookiesEventRouter>(browser_context);
   // content_shell created its context's keyed services before these
   // factories existed, so the ones meant to come up with the context come up
   // on first use instead. WebRequestAPI must be there before the extensions
@@ -435,6 +440,7 @@ void Shutdown(BrowserContext* browser_context) {
   if (!s.browser_context)
     return;
   Toolbar().reset();
+  s.cookies_event_router.reset();
   BrowserContextDependencyManager::GetInstance()->DestroyBrowserContextServices(
       browser_context);
   sessions::SessionIdGenerator::GetInstance()->Shutdown();

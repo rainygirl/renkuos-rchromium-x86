@@ -5,6 +5,7 @@
 #include "content/shell/browser/extensions/shell_extensions_browser_api_provider.h"
 
 #include "content/shell/browser/extensions/shell_action_api.h"
+#include "content/shell/browser/extensions/shell_cookies_api.h"
 #include "content/shell/browser/extensions/shell_tabs_api.h"
 #include "extensions/browser/extension_function_registry.h"
 
@@ -26,6 +27,11 @@ void RChExtensionsBrowserAPIProvider::RegisterExtensionFunctions(
   registry->RegisterFunction<ExtensionIsAllowedIncognitoAccessFunction>();
   registry->RegisterFunction<ExtensionIsAllowedFileSchemeAccessFunction>();
 
+  registry->RegisterFunction<CookiesGetFunction>();
+  registry->RegisterFunction<CookiesGetAllFunction>();
+  registry->RegisterFunction<CookiesSetFunction>();
+  registry->RegisterFunction<CookiesRemoveFunction>();
+  registry->RegisterFunction<CookiesGetAllCookieStoresFunction>();
 
   registry->RegisterFunction<ActionSetIconFunction>();
   registry->RegisterFunction<ActionSetTitleFunction>();

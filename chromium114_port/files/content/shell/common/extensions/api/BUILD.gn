@@ -3,7 +3,7 @@
 # found in the LICENSE file.
 
 # R Chromium: the //chrome extension APIs content_shell implements itself
-# (tabs, action, webNavigation, extension; cookies is not ported to 114). The schemas are
+# (tabs, action, webNavigation, cookies, extension). The schemas are
 # chrome/common/extensions/api's own, copied in by port/apply-haiku-port.sh so
 # they always match the checkout; the features below are trimmed from
 # chrome/common/extensions/api/_*_features.json. None of //chrome is linked.
@@ -16,6 +16,7 @@ import("//tools/json_schema_compiler/json_schema_api.gni")
 assert(enable_extensions)
 
 shell_extensions_api_schema_sources = [
+  "cookies.json",
   "tabs.json",
   "web_navigation.json",
 ]

@@ -573,6 +573,8 @@ if (is_haiku) {
     sources = [
       "browser/extensions/shell_action_api.cc",
       "browser/extensions/shell_action_api.h",
+      "browser/extensions/shell_cookies_api.cc",
+      "browser/extensions/shell_cookies_api.h",
       "browser/extensions/shell_extensions_browser_api_provider.cc",
       "browser/extensions/shell_extensions_browser_api_provider.h",
       "browser/extensions/shell_tabs.cc",
@@ -607,6 +609,8 @@ if (is_haiku) {
       "//extensions/common:mojom",
       "//extensions/renderer",
       "//extensions/shell:app_shell_lib",
+      "//net",
+      "//services/network/public/mojom",
       "//third_party/blink/public:blink",
     ]
   }
@@ -654,14 +658,22 @@ for name in ("action", "cookies", "extension", "tab_groups", "tabs",
                 os.path.join(root, "content/shell/common/extensions/api"))
 print("  chrome API schemas: copied")
 
-# chrome.cookies is not ported to 114: its partition keys and cookie change
-# causes are 154's. A tree that got the first source list drops it.
-_bg = os.path.join(root, BG)
-_s = open(_bg).read()
-_cookies = ('      "browser/extensions/shell_cookies_api.cc",\n'
-            '      "browser/extensions/shell_cookies_api.h",\n')
-if _cookies in _s:
-    open(_bg, "w").write(_s.replace(_cookies, ""))
-    print("  haiku_extensions drops cookies: applied")
-else:
-    print("  haiku_extensions drops cookies: already applied")
+# chrome.cookies (files/content/shell/browser/extensions/shell_cookies_api.*).
+# A tree whose :haiku_extensions predates it, or had it dropped while it was
+# not ported, gets its sources and the deps it names back.
+edit(BG,
+     '      "browser/extensions/shell_action_api.h",\n'
+     '      "browser/extensions/shell_extensions_browser_api_provider.cc",\n',
+     '      "browser/extensions/shell_action_api.h",\n'
+     '      "browser/extensions/shell_cookies_api.cc",\n'
+     '      "browser/extensions/shell_cookies_api.h",\n'
+     '      "browser/extensions/shell_extensions_browser_api_provider.cc",\n',
+     "haiku_extensions cookies sources")
+edit(BG,
+     '      "//extensions/shell:app_shell_lib",\n'
+     '      "//third_party/blink/public:blink",\n',
+     '      "//extensions/shell:app_shell_lib",\n'
+     '      "//net",\n'
+     '      "//services/network/public/mojom",\n'
+     '      "//third_party/blink/public:blink",\n',
+     "haiku_extensions cookies deps")
