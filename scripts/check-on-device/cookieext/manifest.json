@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "R Chromium smoke test: chrome.cookies",
+  "version": "1.0",
+  "permissions": ["cookies"],
+  "host_permissions": ["*://example.com/*"],
+  "background": { "service_worker": "bg.js" }
+}
