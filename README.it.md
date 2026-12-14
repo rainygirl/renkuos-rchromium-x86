@@ -108,6 +108,32 @@ Da una shell:
   Chiudere una finestra chiude quella pagina; chiudere l'ultima finestra
   termina R Chromium.
 
+## Modalità a bassa memoria
+
+Su una macchina con meno di 2,5 GB di RAM (il VAIO P ne ha 2), il launcher
+aggiunge gli switch di Chromium 114 `--enable-low-end-device-mode`,
+`--disable-site-isolation-trials`, `--renderer-process-limit=2`,
+`--enable-features=NetworkServiceInProcess2` e
+`--disable-features=SpareRendererForSitePerProcess,BackForwardCache`. Sul
+VAIO P, con le stesse tre pagine aperte, la memoria usata dal sistema cresce di
+371/327 MB invece di 433/471 MB, con 4 processi invece di 9-11. In cambio
+l'isolamento dei siti è spento, più pagine condividono due renderer e il limite
+dello heap JavaScript scende a 139 MB. I dettagli sono nel README inglese,
+"Low-memory mode".
+
+Scrivete `low_memory=on`, `off` o `auto` (predefinito) in
+`~/config/settings/rchromium/launcher.conf`, oppure impostate
+`RCH_LOW_MEMORY=1` / `0` all'avvio.
+
+## Avviso di aggiornamento
+
+All'avvio il launcher controlla in background, al massimo una volta al giorno,
+se il repository ha un `rchromium_x86` più recente, e in tal caso mostra una
+notifica. Aggiornate con R AppMarket o con `pkgman update rchromium_x86`.
+L'avvio non rallenta (il controllo parte 30 secondi dopo) e senza rete non
+compare nulla. Per spegnerlo scrivete `update_check=off` in `launcher.conf` o
+impostate `RCH_UPDATE_CHECK=0`.
+
 ## Limiti noti
 
 - **Lo storage web non persiste tra un avvio e l'altro.** Cookie, localStorage

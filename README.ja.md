@@ -105,6 +105,28 @@ sh install.sh /path/to/dir/with/content_shell
   ウィンドウを閉じるとそのページが閉じ、最後のウィンドウを閉じると R Chromium
   が終了します。
 
+## 省メモリモード
+
+RAM が 2.5 GB 未満のマシン (VAIO P は 2 GB) では、ランチャーが Chromium 114 の
+スイッチ `--enable-low-end-device-mode`、`--disable-site-isolation-trials`、
+`--renderer-process-limit=2`、`--enable-features=NetworkServiceInProcess2`、
+`--disable-features=SpareRendererForSitePerProcess,BackForwardCache` を付けます。
+VAIO P で同じ 3 ページを開くと、システムの使用メモリの増加は 433/471 MB から
+371/327 MB に、プロセスは 9-11 個から 4 個になります。その代わりサイト分離は
+オフになり、2 つのレンダラーを複数のページで共有し、JavaScript ヒープの上限は
+139 MB になります。詳しくは英語版 README の "Low-memory mode" を見てください。
+
+`~/config/settings/rchromium/launcher.conf` に `low_memory=on`・`off`・`auto`
+(既定) のどれかを書くか、起動時に `RCH_LOW_MEMORY=1` / `0` を設定します。
+
+## 更新のお知らせ
+
+起動すると、ランチャーがバックグラウンドで (1 日に 1 回まで) リポジトリに新しい
+`rchromium_x86` があるかを確かめ、あれば通知します。R AppMarket か
+`pkgman update rchromium_x86` で更新してください。起動は遅くならず
+(確認は起動の 30 秒後)、ネットワークがなければ何も表示しません。止めるには
+`launcher.conf` に `update_check=off` と書くか、`RCH_UPDATE_CHECK=0` を設定します。
+
 ## 既知の制限
 
 - **ウェブストレージは起動間で保持されません。** Cookie、localStorage、

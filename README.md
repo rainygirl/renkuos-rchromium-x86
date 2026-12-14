@@ -106,6 +106,57 @@ From a shell:
   from the current one. Closing a window closes that page; closing the last
   window quits R Chromium.
 
+## Low-memory mode
+
+On a machine with less than 2.5 GB of RAM (the VAIO P has 2 GB), the launcher
+adds these Chromium 114 switches:
+
+| switch | what it saves |
+| --- | --- |
+| `--enable-low-end-device-mode` | Chromium's low-end device mode: smaller caches and tile memory, V8 optimised for size, a 139 MB JavaScript heap limit per renderer instead of 537 MB. Pages see `navigator.deviceMemory` as 0.5 |
+| `--disable-site-isolation-trials` | cross-site frames (ads, embeds) stay in their page's renderer instead of getting a process each |
+| `--renderer-process-limit=2` | at most two renderer processes; more pages share them |
+| `--enable-features=NetworkServiceInProcess2` | the network service runs in the browser process, not its own |
+| `--disable-features=SpareRendererForSitePerProcess,BackForwardCache` | no spare renderer kept warm, no pages kept alive for Back |
+
+Measured on the VAIO P with the same three pages open (Wikipedia, Hacker
+News, BBC News), two runs each: the system's used memory grew by 433 and
+471 MB without the mode, and by 371 and 327 MB with it, with 4 R Chromium
+processes instead of 9 to 11.
+
+The cost: without site isolation a compromised renderer can read the data
+of cross-site frames on its page, and with two renderers a page that hangs
+or crashes can take other pages with it. A very large web app may run out of
+the smaller JavaScript heap.
+
+To choose, put one line in `~/config/settings/rchromium/launcher.conf`:
+
+```
+low_memory=on      # always
+low_memory=off     # never
+low_memory=auto    # below 2.5 GB of RAM (the default)
+```
+
+or set `RCH_LOW_MEMORY=1` / `RCH_LOW_MEMORY=0` for one launch. Flags given on
+the command line come after the launcher's and win; a `--disable-features` or
+`--enable-features` of your own replaces the launcher's list.
+
+## Update notice
+
+When R Chromium starts, the launcher checks in the background, at most once a
+day, whether the package repository has a newer `rchromium_x86`. If it does, a
+notification says so; update in R AppMarket, or with
+`pkgman update rchromium_x86`. Startup never waits for it: the check starts
+30 seconds after launch, and it is silent when there is no network. It uses
+`curl`, `wget` or `python3`, whichever is there. To switch it off, put
+`update_check=off` in `~/config/settings/rchromium/launcher.conf`, or set
+`RCH_UPDATE_CHECK=0`. The time of the last check is kept in
+`~/config/settings/rchromium/last-update-check`.
+
+The launcher is `packaging/rchromium.sh` in this repository (installed as
+`/boot/system/apps/RChromium/rchromium.sh`), and the check is
+`packaging/update-check.sh`.
+
 ## Known limits
 
 - **Web storage does not persist between launches.** Cookies, localStorage

@@ -101,6 +101,30 @@ sh install.sh /path/to/dir/with/content_shell
   창으로 열립니다. 창을 닫으면 그 페이지가 닫히고, 마지막 창을 닫으면
   R Chromium이 종료됩니다.
 
+## 저메모리 모드
+
+RAM이 2.5 GB보다 적은 기계(VAIO P는 2 GB)에서는 런처가 Chromium 114 스위치
+`--enable-low-end-device-mode`, `--disable-site-isolation-trials`,
+`--renderer-process-limit=2`, `--enable-features=NetworkServiceInProcess2`,
+`--disable-features=SpareRendererForSitePerProcess,BackForwardCache`를
+붙입니다. VAIO P에서 같은 세 페이지를 열었을 때 시스템 사용 메모리 증가가
+433/471 MB에서 371/327 MB로 줄고, 프로세스는 9-11개에서 4개가 됩니다.
+대신 사이트 격리가 꺼지고, 렌더러 두 개를 여러 페이지가 나눠 쓰며,
+JavaScript 힙 한도가 139 MB가 됩니다. 자세한 내용은 영어 README의
+"Low-memory mode"를 보세요.
+
+`~/config/settings/rchromium/launcher.conf`에 `low_memory=on`, `off`, `auto`
+(기본값) 중 하나를 쓰거나, 실행할 때 `RCH_LOW_MEMORY=1` / `0`을 설정합니다.
+
+## 업데이트 알림
+
+실행하면 런처가 백그라운드에서 하루에 한 번까지만 저장소에 더 새로운
+`rchromium_x86`이 있는지 확인하고, 있으면 알림을 띄웁니다. R AppMarket에서,
+또는 `pkgman update rchromium_x86`으로 업데이트하세요. 시작을 늦추지 않고
+(실행 30초 뒤에 확인), 네트워크가 없으면 조용히 넘어갑니다. 끄려면
+`launcher.conf`에 `update_check=off`를 쓰거나 `RCH_UPDATE_CHECK=0`을
+설정하세요.
+
 ## 알려진 제한
 
 - **웹 저장소가 실행 사이에 유지되지 않습니다.** 쿠키, localStorage, 사이트

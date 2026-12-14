@@ -170,6 +170,25 @@ package create -0 -C . -i .PackageInfo ../rchromium_x86-<new>.hpkg
 pkgman install -y ../rchromium_x86-<new>.hpkg
 ```
 
+The launcher, `apps/RChromium/rchromium.sh`, is `packaging/rchromium.sh` in
+this repository, and `packaging/update-check.sh` goes next to it. To change
+only those two files, no build and no Haiku machine are needed:
+renkuos-rchromium-arm64's `packaging/replace-in-hpkg.sh` extracts the
+published package, writes the files over the old ones (the launcher keeps its
+icon and signature attributes), sets the revision and creates the package
+again with the old one's compression. Run it where the Linux build of
+`package` keeps attributes (inside the Haiku build container), or on Haiku:
+
+```sh
+PACKAGE_TOOL=<package> sh replace-in-hpkg.sh \
+    rchromium_x86-114.0.5735.199-26-x86_gcc2.hpkg 27 out \
+    "apps/RChromium/rchromium.sh=packaging/rchromium.sh" \
+    "apps/RChromium/update-check.sh=packaging/update-check.sh"
+```
+
+Check the result with `package list -a`: `rchromium.sh` must still carry
+`BEOS:ICON`, `BEOS:TYPE` and `BEOS:APP_SIG`.
+
 - **Compression.** `package create` defaults to level 9. On the 1.33 GHz
   Atom that ran for more than two hours without finishing. `-0` took one
   minute, but the package is 233 MB instead of 92 MB. The recorded -26
