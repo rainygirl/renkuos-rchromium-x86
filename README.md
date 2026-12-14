@@ -71,6 +71,8 @@ sh install.sh /path/to/dir/with/content_shell
 (Producing that build from source is a separate, much longer job. The
 installer installs an already-built binary.)
 
+To build from source, see [BUILDING.md](BUILDING.md).
+
 ## Run
 
 Double-click **R Chromium** on the Desktop. It opens Google; type an address

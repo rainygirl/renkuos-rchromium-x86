@@ -71,6 +71,8 @@ sh install.sh /path/to/dir/with/content_shell
 (소스에서 빌드하는 일은 별도의 훨씬 긴 작업입니다. 설치 스크립트는 이미
 빌드된 바이너리를 설치합니다.)
 
+소스에서 빌드하는 방법은 [BUILDING.ko.md](BUILDING.ko.md)를 참고하십시오.
+
 ## 실행
 
 데스크톱의 **R Chromium**을 더블클릭합니다. Google이 열립니다. 상단 입력란에

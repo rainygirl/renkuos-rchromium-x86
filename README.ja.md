@@ -73,6 +73,8 @@ sh install.sh /path/to/dir/with/content_shell
 (ソースからそのビルドを作る作業は別の、はるかに長い作業です。インストーラは
 ビルド済みバイナリをインストールします。)
 
+ソースからのビルド方法は [BUILDING.md](BUILDING.md)（英語）を参照してください。
+
 ## 実行
 
 デスクトップの **R Chromium** をダブルクリックします。Google が開きます。

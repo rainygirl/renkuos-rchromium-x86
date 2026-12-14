@@ -75,6 +75,8 @@ sh install.sh /path/to/dir/with/content_shell
 (Produrre quella build dai sorgenti e' un lavoro separato e molto piu' lungo.
 L'installer installa un binario gia' compilato.)
 
+Per compilare dai sorgenti, vedi [BUILDING.md](BUILDING.md) (in inglese).
+
 ## Esecuzione
 
 Fai doppio clic su **R Chromium** sul Desktop. Apre Google; digita un indirizzo
