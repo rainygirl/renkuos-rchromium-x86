@@ -15,6 +15,9 @@
 #include "ui/events/keycodes/dom/dom_code.h"
 #include "ui/events/keycodes/dom/dom_key.h"
 #include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/display/display.h"
+#include "ui/display/screen.h"
+#include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/range/range.h"
 
 namespace ui {
@@ -108,9 +111,30 @@ void InputMethodHaiku::OnHaikuImeEvent(const HaikuImeEvent& event) {
       reply_to_ = BMessenger();
       return;
 
+    case B_INPUT_METHOD_LOCATION_REQUEST:
+      // The request follows the composition it asks about, which the page
+      // may not have drawn yet; so the rectangle that comes within half a
+      // second is sent as a further answer, and the method moves its window
+      // to the latest one.
+      location_wanted_until_ = base::TimeTicks::Now() + base::Milliseconds(500);
+      ReplyLocation();
+      return;
+
     default:
       return;
   }
+}
+
+void InputMethodHaiku::ReplyLocation() {
+  if (!ime_rect_valid_ || !reply_to_.IsValid())
+    return;
+  BMessage reply(B_INPUT_METHOD_EVENT);
+  reply.AddInt32("be:opcode", B_INPUT_METHOD_LOCATION_REQUEST);
+  // BTextView sends a point per character; Chromium says where the first
+  // one is, and that is the one a candidate window goes under.
+  reply.AddPoint("be:location_reply", BPoint(ime_rect_.x(), ime_rect_.y()));
+  reply.AddFloat("be:height_reply", ime_rect_.height());
+  reply_to_.SendMessage(&reply);
 }
 
 void InputMethodHaiku::StopHaikuComposition() {
@@ -144,7 +168,25 @@ ui::EventDispatchDetails InputMethodHaiku::DispatchKeyEvent(
   return dispatch_details;
 }
 
-void InputMethodHaiku::OnCaretBoundsChanged(const TextInputClient* client) {}
+void InputMethodHaiku::OnCaretBoundsChanged(const TextInputClient* client) {
+  if (!IsTextInputClientFocused(client))
+    return;
+  // Where the composition starts, the caret when nothing is composed; both
+  // in screen DIP, which on Haiku's single screen scale to its pixels.
+  gfx::Rect rect = client->GetCaretBounds();
+  gfx::Rect first;
+  if (client->HasCompositionText() &&
+      client->GetCompositionCharacterBounds(0, &first)) {
+    rect = first;
+  }
+  float scale = 1.0f;
+  if (display::Screen* screen = display::Screen::GetScreen())
+    scale = screen->GetPrimaryDisplay().device_scale_factor();
+  ime_rect_ = gfx::ScaleToEnclosingRect(rect, scale);
+  ime_rect_valid_ = true;
+  if (base::TimeTicks::Now() < location_wanted_until_)
+    ReplyLocation();
+}
 
 void InputMethodHaiku::CancelComposition(const TextInputClient* client) {
   if (IsTextInputClientFocused(client))

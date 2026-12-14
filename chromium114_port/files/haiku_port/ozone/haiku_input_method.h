@@ -4,7 +4,9 @@
 #include <Messenger.h>
 
 #include "haiku_ime_event.h"
+#include "base/time/time.h"
 #include "ui/base/ime/input_method_base.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/native_widget_types.h"
 
 namespace ui {
@@ -43,10 +45,20 @@ class InputMethodHaiku : public InputMethodBase {
   // Asks the Haiku input method to drop its composition: the text stays
   // where Chromium put it, and the method starts afresh.
   void StopHaikuComposition();
+  // Answers the method's B_INPUT_METHOD_LOCATION_REQUEST, as BTextView does,
+  // with ime_rect_: where the composition starts, so a candidate window
+  // (koreanime's Hanja list) opens under the text.
+  void ReplyLocation();
 
   gfx::AcceleratedWidget widget_;
   bool composing_ = false;
   BMessenger reply_to_;
+  // Screen coordinates in pixels, from OnCaretBoundsChanged().
+  gfx::Rect ime_rect_;
+  bool ime_rect_valid_ = false;
+  // Until when a new ime_rect_ is sent as a further answer; see
+  // OnHaikuImeEvent().
+  base::TimeTicks location_wanted_until_;
 };
 
 }  // namespace ui
