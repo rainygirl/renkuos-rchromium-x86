@@ -53,8 +53,12 @@ class InputMethodHaiku : public InputMethodBase {
   gfx::AcceleratedWidget widget_;
   bool composing_ = false;
   BMessenger reply_to_;
-  // Screen coordinates in pixels, from OnCaretBoundsChanged().
+  // In the content view's coordinates (what Chromium calls screen
+  // coordinates here), in pixels, from OnCaretBoundsChanged().
   gfx::Rect ime_rect_;
+  // The content view's top left on the screen, from the last request.
+  float view_origin_x_ = 0;
+  float view_origin_y_ = 0;
   bool ime_rect_valid_ = false;
   // Until when a new ime_rect_ is sent as a further answer; see
   // OnHaikuImeEvent().

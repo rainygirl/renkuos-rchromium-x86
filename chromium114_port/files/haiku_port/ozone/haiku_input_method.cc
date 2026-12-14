@@ -117,6 +117,8 @@ void InputMethodHaiku::OnHaikuImeEvent(const HaikuImeEvent& event) {
       // second is sent as a further answer, and the method moves its window
       // to the latest one.
       location_wanted_until_ = base::TimeTicks::Now() + base::Milliseconds(500);
+      view_origin_x_ = event.view_origin_x;
+      view_origin_y_ = event.view_origin_y;
       ReplyLocation();
       return;
 
@@ -132,7 +134,8 @@ void InputMethodHaiku::ReplyLocation() {
   reply.AddInt32("be:opcode", B_INPUT_METHOD_LOCATION_REQUEST);
   // BTextView sends a point per character; Chromium says where the first
   // one is, and that is the one a candidate window goes under.
-  reply.AddPoint("be:location_reply", BPoint(ime_rect_.x(), ime_rect_.y()));
+  reply.AddPoint("be:location_reply", BPoint(view_origin_x_ + ime_rect_.x(),
+                                             view_origin_y_ + ime_rect_.y()));
   reply.AddFloat("be:height_reply", ime_rect_.height());
   reply_to_.SendMessage(&reply);
 }
@@ -172,7 +175,8 @@ void InputMethodHaiku::OnCaretBoundsChanged(const TextInputClient* client) {
   if (!IsTextInputClientFocused(client))
     return;
   // Where the composition starts, the caret when nothing is composed; both
-  // in screen DIP, which on Haiku's single screen scale to its pixels.
+  // in "screen" DIP, which in this port are the content view's coordinates
+  // (ReplyLocation() adds where the view is), scaled here to pixels.
   gfx::Rect rect = client->GetCaretBounds();
   gfx::Rect first;
   if (client->HasCompositionText() &&

@@ -460,6 +460,11 @@ void HaikuContentView::DispatchInputMethod(BMessage* message) {
     event.from_key = value;
   }
   message->FindMessenger("be:reply_to", &event.reply_to);
+  // Runs on the looper with the window locked, so the view can say where it
+  // is (see HaikuImeEvent::view_origin_x).
+  const BPoint origin = ConvertToScreen(B_ORIGIN);
+  event.view_origin_x = origin.x;
+  event.view_origin_y = origin.y;
 
   ui_task_runner_->PostTask(FROM_HERE, base::BindOnce(ime_sink_, event));
 }

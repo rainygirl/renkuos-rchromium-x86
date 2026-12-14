@@ -21,6 +21,12 @@ struct HaikuImeEvent {
   bool from_key = false;
   bool marks_keys = false;
   BMessenger reply_to;
+  // Where the content view's top left is on the screen, when the message
+  // arrived. Chromium's "screen" coordinates in this port are the content
+  // view's own (the caret of a text field at the page's top left comes out
+  // as 0,0), so a location reply adds this.
+  float view_origin_x = 0;
+  float view_origin_y = 0;
 };
 
 }  // namespace ui
