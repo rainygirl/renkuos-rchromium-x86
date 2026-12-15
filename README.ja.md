@@ -105,12 +105,58 @@ sh install.sh /path/to/dir/with/content_shell
   ウィンドウを閉じるとそのページが閉じ、最後のウィンドウを閉じると R Chromium
   が終了します。
 
+## メモリプロファイル
+
+ランチャーは RAM の量 (`sysinfo -mem`) を読んでプロファイルを選びます。
+
+| プロファイル | RAM | ランチャーが有効にするもの |
+| --- | --- | --- |
+| small | 1536 MB 未満 (1 GB のマシン) | レンダラープロセス 1 個の省メモリモード、低スペックモード、メモリセーバー |
+| moderate | 2560 MB 未満 (2 GB のマシン。VAIO P は 2037 MB と表示) | レンダラープロセス 2 個の省メモリモード、メモリセーバー |
+| full | 2560 MB 以上、または RAM が分からないとき | なし: Chromium の既定 |
+
+レンダラーを 1 個にすると V8 と Blink 1 組分のメモリが減りますが、1 つの
+ページがクラッシュやハングをすると他のページも巻き込みます。JavaScript ヒープは
+`--js-flags=--max-old-space-size` でこれ以上は下げません。ローエンドデバイス
+モードがすでに V8 を RAM 512 MB 向け (レンダラーごとに old generation 128 MB)
+にしており、全ページが 1 つのレンダラーを共有するので、さらに下げると大きな
+ページが動かなくなります。
+
+`~/config/settings/rchromium/launcher.conf` の `memory_profile=small`・
+`moderate`・`full`・`auto` (既定)、または `RCH_MEMORY_PROFILE` でプロファイルを
+手で選べます。`low_memory`・`low_end`・`memory_saver` を `on` か `off` にすると
+プロファイルの選択より優先され、コマンドラインのスイッチはランチャーの同じ
+スイッチより優先されます (ランチャーは自分のものを外し、
+`--disable-low-end-device-mode` を渡すと `--enable-low-end-device-mode` が
+外れます)。すべての設定は、ランチャーの隣の `launcher.conf.example`
+(`/boot/system/apps/RChromium/launcher.conf.example`) に説明付きで載っています。
+`launcher.conf` にコピーし、使う行の `#` を消してください。
+
+ブラウザーを起動せずに、ランチャーが何をなぜ選ぶかを見るには:
+
+```
+$ RCH_DRY_RUN=1 rchromium
+# profile: moderate (RAM 2037 MB, below 2560 MB)
+# low_memory: on (profile moderate)
+# low_end: on (CPU: 2 Intel Atom™ Z520, revision 106c2 running at 1333MHz)
+# memory_saver: on (profile moderate)
+# memory_pressure: 30,20 (memory saver)
+# discard_after_min: 2 (memory saver)
+--enable-features=NetworkServiceInProcess2
+...
+```
+
+リポジトリの `sh tests/launcher-test.sh` は、偽の `sysinfo` (1 GB、2 GB、
+4 GB、RAM 不明。設定とコマンドラインの上書き) でランチャーの選択を試験します。
+`bash` があればどのマシンでも動きます。
+
 ## 省メモリモード
 
-RAM が 2.5 GB 未満のマシン (VAIO P は 2 GB) では、ランチャーが Chromium 114 の
+small と moderate のプロファイル (RAM 2.5 GB 未満。VAIO P は 2 GB) では、ランチャーが Chromium 114 の
 スイッチ `--enable-low-end-device-mode`、`--disable-site-isolation-trials`、
 `--renderer-process-limit=2`、`--enable-features=NetworkServiceInProcess2`、
-`--disable-features=SpareRendererForSitePerProcess,BackForwardCache` を付けます。
+`--disable-features=SpareRendererForSitePerProcess,BackForwardCache` を付けます
+(small では `--renderer-process-limit=1`)。
 VAIO P で同じ 3 ページを開くと、システムの使用メモリの増加は 433/471 MB から
 371/327 MB に、プロセスは 9-11 個から 4 個になります。その代わりサイト分離は
 オフになり、2 つのレンダラーを複数のページで共有し、JavaScript ヒープの上限は
@@ -119,7 +165,7 @@ VAIO P で同じ 3 ページを開くと、システムの使用メモリの増�
 `~/config/settings/rchromium/launcher.conf` に `low_memory=on`・`off`・`auto`
 (既定) のどれかを書くか、起動時に `RCH_LOW_MEMORY=1` / `0` を設定します。
 
-Atom、または論理 CPU が 2 個以下で 2 GHz 未満のマシンでは、ランチャーが
+small プロファイル、Atom、または論理 CPU が 2 個以下で 2 GHz 未満のマシンでは、ランチャーが
 `--disable-smooth-scrolling` と `--force-prefers-reduced-motion` も付けます
 (英語版 README の "Low-end mode")。VAIO P では `prefers-reduced-motion` に従う
 アニメーションのある試験ページが毎秒 9.3 フレーム・CPU 179% から 29.3 フレーム・
@@ -170,6 +216,24 @@ discard_after_min=off    # キャッシュは空けるが、ウィンドウは�
 1 回だけなら `RCH_MEMORY_PRESSURE` と `RCH_DISCARD_AFTER_MIN` を使います。
 インストールした Web アプリは既定値を使います。arm64・x86_64 向けの 154
 ビルドと同じ設定です。
+
+**メモリセーバー**は、使っていないウィンドウを早めに破棄します。small と
+moderate のプロファイルでは自動で有効になり、空きが RAM の 30 % (VAIO P で
+約 610 MB) を下回るとキャッシュを空け、20 % (約 405 MB) を下回ると 2 分以上
+後ろにあったウィンドウを破棄します (無効なら 25 %、12 %、5 分)。
+`memory_pressure` と `discard_after_min` を書いた場合はそちらが優先です。
+
+```
+memory_saver=on          # launcher.conf: RAM 2.5 GB 以上でも有効
+memory_saver=off         # 25,12 と 5 分
+memory_saver=auto        # small と moderate で有効 (既定)
+```
+
+1 回だけなら `RCH_MEMORY_SAVER=1` / `0` を使います。Chrome 自身のメモリ
+セーバー (`HighEfficiencyMode`、`Local State` の
+`performance_tuning.high_efficiency_mode` 設定) は Chrome の `chrome/` 層の
+ポリシーで、`content_shell` をもとにしたこのブラウザーにはその層がなく、
+その設定を読むものがありません。そのためランチャーはプロファイルを書き換えません。
 
 ## ディスク使用量
 

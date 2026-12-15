@@ -192,6 +192,9 @@ strip한 content_shell>"`, 런처, `memory-watch.sh`,
 도구의 `libroot_build.so`가 가리키는 `attributes` 디렉터리(`strings`로 확인)로
 설정해 오래된 속성 항목이 새 파일에 죽은 파일의 아이콘을 붙이지 않게 합니다.
 결과의 `package list -a`는 -28과 버전, 바뀐 파일의 크기만 달라야 합니다.
+-31부터는 `packaging/launcher.conf.example`도 `apps/RChromium/launcher.conf.example`로
+런처 옆에 넣습니다. `sh tests/launcher-test.sh`는 가짜 `sysinfo`로 런처의 선택을
+시험합니다(`bash`만 있으면 됨).
 스크립트는 쓰는 파일을 모두 755로 만드니 문서는 644로 두십시오.
 
 릴리스 배포는 메인테이너가 합니다.
@@ -209,7 +212,7 @@ Z520, 2 GB). R Chromium 검증에는 QEMU를 쓰지 않습니다.
   걸렸습니다.
 - 환경 변수 스위치: `RCH_APP_NAME`, `RCH_NO_TOOLBAR`, `RCH_MSVDX=0`,
   `RCH_MSVDX_FIRMWARE`, `RCH_VP9=1`, `RCH_FD0_PROBE=1`,
-  `RCH_INSTALL_AFTER=<초>`, `RCH_DRY_RUN=1`(런처가 넘길 스위치만 출력하고 끝냄). `scripts/sendkeys.cpp`를 쓰면 사람이 키보드 앞에
+  `RCH_INSTALL_AFTER=<초>`, `RCH_DRY_RUN=1`(런처가 메모리 프로필과 각 선택의 이유를 `# ` 줄로, 이어서 넘길 스위치를 출력하고, 브라우저·업데이트 확인·메모리 감시·캐시 정리를 시작하지 않고 끝냄). `scripts/sendkeys.cpp`를 쓰면 사람이 키보드 앞에
   없어도 페이지에 입력할 수 있습니다.
 - `install.sh <content_shell이 있는 디렉터리>`로 패키징 없이 빌드를 설치할 수
   있습니다. 기본 디렉터리는 예전 Chromium 87 빌드를 가리키므로, 디렉터리를 꼭

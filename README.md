@@ -106,16 +106,62 @@ From a shell:
   from the current one. Closing a window closes that page; closing the last
   window quits R Chromium.
 
+## Memory profiles
+
+The launcher reads the RAM (`sysinfo -mem`) and picks a profile:
+
+| profile | RAM | what the launcher turns on |
+| --- | --- | --- |
+| small | below 1536 MB (1 GB machines) | low-memory mode with one renderer process, low-end mode, memory saver |
+| moderate | below 2560 MB (2 GB machines; the VAIO P shows 2037 MB) | low-memory mode with two renderer processes, memory saver |
+| full | 2560 MB or more, or RAM unknown | nothing: Chromium's defaults |
+
+The sections below say what each mode does. One renderer process saves the
+memory of a second copy of V8 and Blink, but a page that crashes or hangs
+then takes every other page with it. The JavaScript heap is not lowered
+further with `--js-flags=--max-old-space-size`: low-end device mode already
+sizes V8 for 512 MB of RAM (128 MB of old generation per renderer), and with
+one renderer for every page a smaller heap would make large pages fail.
+
+`memory_profile=small`, `moderate`, `full` or `auto` (the default) in
+`~/config/settings/rchromium/launcher.conf`, or `RCH_MEMORY_PROFILE`, picks a
+profile by hand. `low_memory`, `low_end` and `memory_saver` set to `on` or
+`off` override what the profile would choose, and a switch given on the
+command line overrides the launcher's: the launcher then leaves its own out
+(and `--disable-low-end-device-mode` takes out `--enable-low-end-device-mode`,
+which Chromium would otherwise let win). Every setting is listed, with
+comments, in `launcher.conf.example` next to the launcher
+(`/boot/system/apps/RChromium/launcher.conf.example`); copy it to
+`launcher.conf` and remove the `#` of the lines you want.
+
+To see what the launcher chooses and why, without starting the browser:
+
+```
+$ RCH_DRY_RUN=1 rchromium
+# profile: moderate (RAM 2037 MB, below 2560 MB)
+# low_memory: on (profile moderate)
+# low_end: on (CPU: 2 Intel Atom™ Z520, revision 106c2 running at 1333MHz)
+# memory_saver: on (profile moderate)
+# memory_pressure: 30,20 (memory saver)
+# discard_after_min: 2 (memory saver)
+--enable-features=NetworkServiceInProcess2
+...
+```
+
+`sh tests/launcher-test.sh` in this repository runs the launcher's choices
+against a fake `sysinfo` (1 GB, 2 GB, 4 GB, unknown RAM; settings and
+command-line overrides) on any machine with `bash`.
+
 ## Low-memory mode
 
-On a machine with less than 2.5 GB of RAM (the VAIO P has 2 GB), the launcher
-adds these Chromium 114 switches:
+In the small and moderate profiles (less than 2.5 GB of RAM; the VAIO P has
+2 GB), the launcher adds these Chromium 114 switches:
 
 | switch | what it saves |
 | --- | --- |
 | `--enable-low-end-device-mode` | Chromium's low-end device mode: smaller caches and tile memory, V8 optimised for size, a 139 MB JavaScript heap limit per renderer instead of 537 MB. Pages see `navigator.deviceMemory` as 0.5 |
 | `--disable-site-isolation-trials` | cross-site frames (ads, embeds) stay in their page's renderer instead of getting a process each |
-| `--renderer-process-limit=2` | at most two renderer processes; more pages share them |
+| `--renderer-process-limit=2` | at most two renderer processes (one in the small profile); more pages share them |
 | `--enable-features=NetworkServiceInProcess2` | the network service runs in the browser process, not its own |
 | `--disable-features=SpareRendererForSitePerProcess,BackForwardCache` | no spare renderer kept warm, no pages kept alive for Back |
 
@@ -134,7 +180,7 @@ To choose, put one line in `~/config/settings/rchromium/launcher.conf`:
 ```
 low_memory=on      # always
 low_memory=off     # never
-low_memory=auto    # below 2.5 GB of RAM (the default)
+low_memory=auto    # small and moderate profiles (the default)
 ```
 
 or set `RCH_LOW_MEMORY=1` / `RCH_LOW_MEMORY=0` for one launch. Flags given on
@@ -146,9 +192,9 @@ back-forward cache back on.
 
 ## Low-end mode
 
-On an Atom, or on a machine with at most two logical CPUs below 2 GHz (the
-VAIO P: Atom Z520, 1.33 GHz, one core with Hyper-Threading), the launcher
-also adds two switches that save CPU time:
+In the small profile, on an Atom, or on a machine with at most two logical
+CPUs below 2 GHz (the VAIO P: Atom Z520, 1.33 GHz, one core with
+Hyper-Threading), the launcher also adds two switches that save CPU time:
 
 | switch | what it saves |
 | --- | --- |
@@ -232,6 +278,25 @@ discard_after_min=off    # free caches, but never unload a window
 `RCH_MEMORY_PRESSURE` and `RCH_DISCARD_AFTER_MIN` do the same for one launch.
 Installed web apps use the defaults. These are the same settings as the 154
 build for arm64 and x86_64.
+
+**Memory saver** unloads idle windows sooner. It is on by itself in the
+small and moderate profiles: caches are freed below 30 % of RAM free (about
+610 MB on the VAIO P) and a window that has been in the background for
+2 minutes may be unloaded below 20 % (about 405 MB), instead of 25 %, 12 %
+and 5 minutes. `memory_pressure` and `discard_after_min`, when you set them,
+win over it.
+
+```
+memory_saver=on          # in launcher.conf: also with 2.5 GB of RAM or more
+memory_saver=off         # 25,12 and 5 minutes
+memory_saver=auto        # on in the small and moderate profiles (the default)
+```
+
+`RCH_MEMORY_SAVER=1` / `0` does the same for one launch. Chrome's own memory
+saver (`HighEfficiencyMode`, with its `performance_tuning.high_efficiency_mode`
+settings in `Local State`) is a policy in Chrome's `chrome/` layer, which this
+browser, built on `content_shell`, does not have: nothing here would read
+those settings, so the launcher does not edit the profile.
 
 ## Disk use
 

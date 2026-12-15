@@ -1,0 +1,61 @@
+# R Chromium launcher settings. Copy this file to
+#   ~/config/settings/rchromium/launcher.conf
+# and remove the "#" in front of a line to use it. One key=value a line; a
+# "# comment" after the value is allowed. An RCH_* environment variable of the
+# same name wins over this file for one launch, and a switch given on the
+# command line wins over the launcher's. To see what the launcher chooses and
+# why, without starting the browser:
+#   RCH_DRY_RUN=1 rchromium
+
+# Memory profile, from the RAM `sysinfo -mem` reports (RCH_MEMORY_PROFILE):
+#   small     below 1536 MB (1 GB machines): low-memory mode with one
+#             renderer process, low-end mode, memory saver
+#   moderate  below 2560 MB (2 GB machines, the VAIO P): low-memory mode with
+#             two renderer processes, memory saver
+#   full      2560 MB or more, or RAM unknown: Chromium's own defaults
+#memory_profile=auto
+
+# Low-memory mode: low-end device mode (V8 heap and caches sized for 512 MB),
+# no site isolation, at most two renderer processes (one in the small
+# profile), the network service in the browser process, no spare renderer,
+# no back-forward cache. auto: on for the small and moderate profiles.
+# (RCH_LOW_MEMORY)
+#low_memory=auto
+
+# Low-end mode: no smooth scrolling, pages told to reduce motion. Saves CPU,
+# not memory. auto: on for the small profile, an Atom, or at most two logical
+# CPUs below 2 GHz. (RCH_LOW_END)
+#low_end=auto
+
+# Memory saver: unload windows left in the background sooner. With it on,
+# Chromium frees caches below 30 % of RAM free and unloads the window idle
+# longest, once it has been idle 2 minutes, below 20 % free (off: 25 %, 12 %,
+# 5 minutes). An unloaded window reloads its page when you switch to it.
+# auto: on for the small and moderate profiles. memory_pressure and
+# discard_after_min below, when set, win over it. The profile's files are
+# not edited for this. (RCH_MEMORY_SAVER)
+#memory_saver=auto
+
+# Percent of RAM free below which Chromium frees caches, and below which it
+# unloads a background window; "off" for neither. (RCH_MEMORY_PRESSURE)
+#memory_pressure=25,12
+
+# Minutes a window must have been in the background before it may be
+# unloaded; "off" never unloads one. (RCH_DISCARD_AFTER_MIN)
+#discard_after_min=5
+
+# Browser and renderers in one process: a little faster on one core, but a
+# crashing page takes every window with it. (RCH_SINGLE_PROCESS)
+#single_process=off
+
+# Disk cache limit in MB; auto is 64 with less than 4 GB free on the
+# profile's volume, 256 otherwise; off for no limit. (RCH_DISK_CACHE_MB)
+#disk_cache_mb=auto
+
+# A notification when free memory falls below memory_warning_mb.
+# (RCH_MEMORY_WARNING, RCH_MEMORY_WARNING_MB)
+#memory_warning=on
+#memory_warning_mb=256
+
+# Check once a day for a newer package. (RCH_UPDATE_CHECK)
+#update_check=on

@@ -101,13 +101,56 @@ sh install.sh /path/to/dir/with/content_shell
   창으로 열립니다. 창을 닫으면 그 페이지가 닫히고, 마지막 창을 닫으면
   R Chromium이 종료됩니다.
 
+## 메모리 프로필
+
+런처는 RAM 크기(`sysinfo -mem`)를 읽어 프로필을 고릅니다.
+
+| 프로필 | RAM | 런처가 켜는 것 |
+| --- | --- | --- |
+| small | 1536 MB 미만(1 GB 기계) | 렌더러 프로세스 하나인 저메모리 모드, 저사양 모드, 메모리 세이버 |
+| moderate | 2560 MB 미만(2 GB 기계, VAIO P는 2037 MB로 보임) | 렌더러 프로세스 둘인 저메모리 모드, 메모리 세이버 |
+| full | 2560 MB 이상, 또는 RAM을 알 수 없을 때 | 없음: Chromium 기본값 |
+
+렌더러를 하나로 줄이면 V8과 Blink 한 벌만큼의 메모리를 아끼지만, 한 페이지가
+죽거나 멈추면 다른 페이지도 함께 영향을 받습니다. JavaScript 힙은
+`--js-flags=--max-old-space-size`로 더 줄이지 않습니다. 저사양 기기 모드가
+이미 V8을 512 MB RAM 기준(렌더러당 old generation 128 MB)으로 잡고, 모든
+페이지가 렌더러 하나를 나눠 쓰므로 힙을 더 줄이면 큰 페이지가 실패합니다.
+
+`~/config/settings/rchromium/launcher.conf`의 `memory_profile=small`,
+`moderate`, `full`, `auto`(기본값) 또는 `RCH_MEMORY_PROFILE`로 프로필을 직접
+고를 수 있습니다. `low_memory`, `low_end`, `memory_saver`를 `on`이나 `off`로
+쓰면 프로필의 선택보다 우선하고, 명령줄에 준 스위치는 런처의 같은 스위치보다
+우선합니다(런처가 자기 것을 빼며, `--disable-low-end-device-mode`를 주면
+`--enable-low-end-device-mode`가 빠집니다). 모든 설정은 런처 옆의
+`launcher.conf.example`(`/boot/system/apps/RChromium/launcher.conf.example`)에
+설명과 함께 있습니다. `launcher.conf`로 복사한 뒤 쓰려는 줄의 `#`을 지우세요.
+
+브라우저를 띄우지 않고 런처가 무엇을 왜 골랐는지 보려면:
+
+```
+$ RCH_DRY_RUN=1 rchromium
+# profile: moderate (RAM 2037 MB, below 2560 MB)
+# low_memory: on (profile moderate)
+# low_end: on (CPU: 2 Intel Atom™ Z520, revision 106c2 running at 1333MHz)
+# memory_saver: on (profile moderate)
+# memory_pressure: 30,20 (memory saver)
+# discard_after_min: 2 (memory saver)
+--enable-features=NetworkServiceInProcess2
+...
+```
+
+저장소의 `sh tests/launcher-test.sh`는 가짜 `sysinfo`(1 GB, 2 GB, 4 GB, RAM
+불명; 설정과 명령줄 덮어쓰기)로 런처의 선택을 시험합니다. `bash`만 있으면
+어느 기계에서나 돌아갑니다.
+
 ## 저메모리 모드
 
-RAM이 2.5 GB보다 적은 기계(VAIO P는 2 GB)에서는 런처가 Chromium 114 스위치
+small과 moderate 프로필(RAM 2.5 GB 미만, VAIO P는 2 GB)에서는 런처가 Chromium 114 스위치
 `--enable-low-end-device-mode`, `--disable-site-isolation-trials`,
 `--renderer-process-limit=2`, `--enable-features=NetworkServiceInProcess2`,
 `--disable-features=SpareRendererForSitePerProcess,BackForwardCache`를
-붙입니다. VAIO P에서 같은 세 페이지를 열었을 때 시스템 사용 메모리 증가가
+붙입니다(small 프로필은 `--renderer-process-limit=1`). VAIO P에서 같은 세 페이지를 열었을 때 시스템 사용 메모리 증가가
 433/471 MB에서 371/327 MB로 줄고, 프로세스는 9-11개에서 4개가 됩니다.
 대신 사이트 격리가 꺼지고, 렌더러 두 개를 여러 페이지가 나눠 쓰며,
 JavaScript 힙 한도가 139 MB가 됩니다. 자세한 내용은 영어 README의
@@ -120,7 +163,7 @@ JavaScript 힙 한도가 139 MB가 됩니다. 자세한 내용은 영어 README�
 
 ## 저사양 모드
 
-Atom이거나 논리 CPU가 2개 이하이고 2 GHz보다 느린 기계(VAIO P: Atom Z520,
+small 프로필이거나, Atom이거나, 논리 CPU가 2개 이하이고 2 GHz보다 느린 기계(VAIO P: Atom Z520,
 1.33 GHz)에서는 런처가 CPU 시간을 아끼는 스위치 두 개를 더 붙입니다.
 `--disable-smooth-scrolling`(휠 한 칸이 애니메이션 없이 바로 이동)과
 `--force-prefers-reduced-motion`(페이지에 `prefers-reduced-motion: reduce`를
@@ -181,6 +224,24 @@ discard_after_min=off    # 캐시는 비우되 창은 내려놓지 않음
 
 한 번만 바꿀 때는 `RCH_MEMORY_PRESSURE`, `RCH_DISCARD_AFTER_MIN`을 씁니다.
 설치한 웹 앱은 기본값을 씁니다. arm64·x86_64용 154 빌드와 같은 설정입니다.
+
+**메모리 세이버**는 쓰지 않는 창을 더 일찍 내려놓습니다. small과 moderate
+프로필에서는 저절로 켜집니다. 여유 메모리가 RAM의 30 %(VAIO P에서 약 610 MB)
+아래면 캐시를 비우고, 20 %(약 405 MB) 아래면 2분 이상 뒤에 있던 창을
+내려놓습니다(꺼져 있으면 25 %, 12 %, 5분). `memory_pressure`와
+`discard_after_min`을 직접 쓰면 그 값이 우선합니다.
+
+```
+memory_saver=on          # launcher.conf: RAM이 2.5 GB 이상이어도 켬
+memory_saver=off         # 25,12와 5분
+memory_saver=auto        # small과 moderate 프로필에서 켬 (기본값)
+```
+
+한 번만 바꿀 때는 `RCH_MEMORY_SAVER=1` / `0`을 씁니다. Chrome 자체의 메모리
+세이버(`HighEfficiencyMode`, `Local State`의
+`performance_tuning.high_efficiency_mode` 설정)는 Chrome의 `chrome/` 계층에
+있는 정책인데, `content_shell` 기반인 이 브라우저에는 그 계층이 없어 그 설정을
+읽는 곳이 없습니다. 그래서 런처는 프로필 파일을 고치지 않습니다.
 
 ## 디스크 사용량
 

@@ -177,7 +177,10 @@ pkgman install -y ../rchromium_x86-<new>.hpkg
 
 The launcher, `apps/RChromium/rchromium.sh`, is `packaging/rchromium.sh` in
 this repository, and `packaging/update-check.sh` and
-`packaging/memory-watch.sh` and `packaging/clean-profile.sh` go next to it.
+`packaging/memory-watch.sh`, `packaging/clean-profile.sh` and
+`packaging/launcher.conf.example` (from -31) go next to it.
+`sh tests/launcher-test.sh` checks the launcher's choices against a fake
+`sysinfo` on any machine with `bash`.
 To change only those files, no
 build and no Haiku machine are needed:
 renkuos-rchromium-arm64's `packaging/replace-in-hpkg.sh` extracts the
@@ -192,7 +195,8 @@ PACKAGE_TOOL=<package> sh replace-in-hpkg.sh \
     "apps/RChromium/rchromium.sh=packaging/rchromium.sh" \
     "apps/RChromium/update-check.sh=packaging/update-check.sh" \
     "apps/RChromium/memory-watch.sh=packaging/memory-watch.sh" \
-    "apps/RChromium/clean-profile.sh=packaging/clean-profile.sh"
+    "apps/RChromium/clean-profile.sh=packaging/clean-profile.sh" \
+    "apps/RChromium/launcher.conf.example=packaging/launcher.conf.example"
 ```
 
 Check the result with `package list -a`: `rchromium.sh` must still carry
@@ -236,7 +240,9 @@ Sony VAIO P, Atom Z520, 2 GB). QEMU is not used to verify R Chromium.
 - Environment switches: `RCH_APP_NAME`, `RCH_NO_TOOLBAR`, `RCH_MSVDX=0`,
   `RCH_MSVDX_FIRMWARE`, `RCH_VP9=1`, `RCH_FD0_PROBE=1`,
   `RCH_INSTALL_AFTER=<seconds>`, `RCH_DRY_RUN=1` (the launcher prints the
-  switches it would pass and exits). `scripts/sendkeys.cpp` types into a page
+  memory profile and the reason for each choice as `# ` lines, then the
+  switches it would pass, and exits without starting the browser, the update
+  check, the memory watcher or the cache cleaning). `scripts/sendkeys.cpp` types into a page
   without a person at the keyboard.
 - `install.sh <dir-with-content_shell>` installs a build without packaging it.
   Its default directory is the old Chromium 87 build, so pass the directory.

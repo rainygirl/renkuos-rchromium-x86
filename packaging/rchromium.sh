@@ -17,35 +17,53 @@ export FONTCONFIG_FILE
 ulimit -n 8192 2>/dev/null
 
 # Settings: ~/config/settings/rchromium/launcher.conf, "key=value" lines,
-# overridden by the environment.
-#   low_memory=auto|on|off     RCH_LOW_MEMORY    (default auto)
-#   low_end=auto|on|off        RCH_LOW_END       (default auto)
+# overridden by the environment (launcher.conf.example, next to this file,
+# lists them all with comments).
+#   memory_profile=auto|small|moderate|full
+#                              RCH_MEMORY_PROFILE     (default auto: from the
+#                              RAM, below 1536 MB small, below 2560 MB
+#                              moderate, otherwise full)
+#   low_memory=auto|on|off     RCH_LOW_MEMORY    (default auto: on for the
+#                              small and moderate profiles)
+#   low_end=auto|on|off        RCH_LOW_END       (default auto: on for the
+#                              small profile, an Atom or a slow CPU)
+#   memory_saver=auto|on|off   RCH_MEMORY_SAVER  (default auto: on for the
+#                              small and moderate profiles)
 #   single_process=on|off      RCH_SINGLE_PROCESS     (default off)
 #   update_check=on|off        RCH_UPDATE_CHECK  (default on)
 #   memory_warning=on|off      RCH_MEMORY_WARNING     (default on)
 #   memory_warning_mb=<MB>     RCH_MEMORY_WARNING_MB  (default 256)
 #   memory_pressure=<moderate>,<critical>|off
-#                              RCH_MEMORY_PRESSURE    (default 25,12: percent
-#                              of RAM free below which Chromium frees memory)
+#                              RCH_MEMORY_PRESSURE    (default 25,12, or 30,20
+#                              with memory_saver: percent of RAM free below
+#                              which Chromium frees memory)
 #   discard_after_min=<min>|off
-#                              RCH_DISCARD_AFTER_MIN  (default 5)
+#                              RCH_DISCARD_AFTER_MIN  (default 5, or 2 with
+#                              memory_saver)
 #   disk_cache_mb=auto|off|<MB>
 #                              RCH_DISK_CACHE_MB      (default auto)
+# RCH_DRY_RUN=1 prints the profile, the reasons for each choice and the
+# switches, and exits without starting anything.
+memory_profile=auto
 low_memory=auto
 low_end=auto
+memory_saver=auto
 single_process=off
 update_check=on
 memory_warning=on
 memory_warning_mb=256
-memory_pressure=25,12
-discard_after_min=5
+# Empty: the default, which depends on memory_saver.
+memory_pressure=
+discard_after_min=
 disk_cache_mb=auto
 conf="$HOME/config/settings/rchromium/launcher.conf"
 if [ -r "$conf" ]; then
 	while IFS='= 	' read -r key value _; do
 		case $key in
+		memory_profile) memory_profile=$value ;;
 		low_memory) low_memory=$value ;;
 		low_end) low_end=$value ;;
+		memory_saver) memory_saver=$value ;;
 		single_process) single_process=$value ;;
 		update_check) update_check=$value ;;
 		memory_warning) memory_warning=$value ;;
@@ -56,8 +74,10 @@ if [ -r "$conf" ]; then
 		esac
 	done < "$conf"
 fi
+memory_profile=${RCH_MEMORY_PROFILE:-$memory_profile}
 low_memory=${RCH_LOW_MEMORY:-$low_memory}
 low_end=${RCH_LOW_END:-$low_end}
+memory_saver=${RCH_MEMORY_SAVER:-$memory_saver}
 single_process=${RCH_SINGLE_PROCESS:-$single_process}
 update_check=${RCH_UPDATE_CHECK:-$update_check}
 memory_warning=${RCH_MEMORY_WARNING:-$memory_warning}
@@ -65,6 +85,11 @@ memory_warning_mb=${RCH_MEMORY_WARNING_MB:-$memory_warning_mb}
 memory_pressure=${RCH_MEMORY_PRESSURE:-$memory_pressure}
 discard_after_min=${RCH_DISCARD_AFTER_MIN:-$discard_after_min}
 disk_cache_mb=${RCH_DISK_CACHE_MB:-$disk_cache_mb}
+dry_run=${RCH_DRY_RUN:-}
+# Why each choice was made, for RCH_DRY_RUN.
+why=
+note() { why="$why# $*
+"; }
 
 # The profile (--data-path, below).
 profile=$HOME/config/settings/RChromium
@@ -76,33 +101,76 @@ if [ "$1" = --clean-profile ]; then
 	exec sh ./clean-profile.sh "${2:-$profile}"
 fi
 
+# The switches from here on are the user's; the launcher's go before them.
+user_argc=$#
+
 # A newer package in the repository? Checked in the background, at most once
-# a day, and silent on any error (see update-check.sh).
+# a day, and silent on any error (see update-check.sh). Not on a dry run.
+[ -n "$dry_run" ] && update_check=off
 case $update_check in
 off|0|no|false) ;;
 *) [ -r ./update-check.sh ] &&
 	(sh ./update-check.sh "$self" </dev/null >/dev/null 2>&1 &) ;;
 esac
 
-# Low-memory mode, on its own on machines with less than 2.5 GB (the VAIO P
-# has 2 GB). The flags exist in Chromium 114 (see README.md, "Low-memory
-# mode"): low-end device mode (smaller caches and tile memory, V8 optimised
-# for size), no site isolation so cross-site frames share their page's
-# renderer, at most two renderer processes, the network service inside the
-# browser process, no spare renderer and no back-forward cache.
-case $low_memory in
-on|1|yes|true) low_memory=1 ;;
-off|0|no|false) low_memory=0 ;;
+# The memory profile, from the RAM `sysinfo -mem` reports (its "max"; the
+# VAIO P's 2 GB shows as 2037 MB, a 1 GB machine as a little under 1024):
+#   small     below 1536 MB: low-memory mode with one renderer process,
+#             low-end mode and memory saver
+#   moderate  below 2560 MB: low-memory mode with two renderer processes and
+#             memory saver
+#   full      2560 MB or more, or RAM unknown: Chromium's defaults
+# memory_profile=small|moderate|full picks one by hand. low_memory, low_end
+# and memory_saver set to on or off override what the profile would choose,
+# and switches on the command line override the launcher's (below).
+ram_mb=
+mem=$(sysinfo -mem 2>/dev/null)
+mem=${mem#*used/max}
+mem=${mem#*/}
+mem=${mem%%)*}
+mem=${mem// /}
+case $mem in
+''|*[!0-9]*) ;;
+*) ram_mb=$((mem / 1048576)) ;;
+esac
+case $memory_profile in
+small|moderate|full)
+	note "profile: $memory_profile (memory_profile=$memory_profile${ram_mb:+; RAM $ram_mb MB})" ;;
 *)
-	mem=$(sysinfo -mem 2>/dev/null)
-	mem=${mem#*used/max}
-	mem=${mem#*/}
-	mem=${mem%%)*}
-	mem=${mem// /}
-	case $mem in
-	''|*[!0-9]*) low_memory=0 ;;
-	*) [ "$mem" -lt 2684354560 ] && low_memory=1 || low_memory=0 ;;
-	esac
+	if [ -z "$ram_mb" ]; then
+		memory_profile=full
+		note "profile: full (RAM unknown: sysinfo -mem gave nothing usable)"
+	elif [ "$ram_mb" -lt 1536 ]; then
+		memory_profile=small
+		note "profile: small (RAM $ram_mb MB, below 1536 MB)"
+	elif [ "$ram_mb" -lt 2560 ]; then
+		memory_profile=moderate
+		note "profile: moderate (RAM $ram_mb MB, below 2560 MB)"
+	else
+		memory_profile=full
+		note "profile: full (RAM $ram_mb MB, 2560 MB or more)"
+	fi
+	;;
+esac
+
+# Low-memory mode (README.md, "Low-memory mode"). The flags exist in Chromium
+# 114: low-end device mode (smaller caches and tile memory, V8 optimised for
+# size, and a V8 heap sized for 512 MB of RAM: 128 MB old generation per
+# renderer), no site isolation so cross-site frames share their page's
+# renderer, at most two renderer processes (one in the small profile), the
+# network service inside the browser process, no spare renderer and no
+# back-forward cache.
+case $low_memory in
+on|1|yes|true) low_memory=1; note "low_memory: on (low_memory=on)" ;;
+off|0|no|false) low_memory=0; note "low_memory: off (low_memory=off)" ;;
+*)
+	if [ "$memory_profile" = full ]; then
+		low_memory=0
+		note "low_memory: off (profile full)"
+	else
+		low_memory=1
+		note "low_memory: on (profile $memory_profile)"
+	fi
 	;;
 esac
 # Chromium keeps only the last --enable-features and the last
@@ -114,22 +182,27 @@ disable_features=
 set -- --ozone-platform=haiku --disable-gpu --in-process-gpu \
 	--disable-gpu-compositing "$@"
 if [ "$low_memory" = 1 ]; then
+	# One renderer process on a small machine: every renderer costs its own
+	# copy of V8, Blink and their caches (tens of MB each on Haiku), at the
+	# price of a page that crashes taking the others with it.
+	renderers=2
+	[ "$memory_profile" = small ] && renderers=1
 	set -- --enable-low-end-device-mode --disable-site-isolation-trials \
-		--renderer-process-limit=2 "$@"
+		--renderer-process-limit=$renderers "$@"
 	enable_features=NetworkServiceInProcess2
 	disable_features=SpareRendererForSitePerProcess,BackForwardCache
 fi
 
-# Low-end mode, on its own on an Atom, or on a machine with at most two
-# logical CPUs below 2 GHz (the VAIO P: an Atom Z520 at 1.33 GHz, one core
+# Low-end mode, on its own in the small memory profile, on an Atom, or on a
+# machine with at most two logical CPUs below 2 GHz (the VAIO P: an Atom Z520 at 1.33 GHz, one core
 # with Hyper-Threading). It saves CPU time, not memory (README.md, "Low-end
 # mode"): no smooth-scrolling animation (each wheel step jumps instead of
 # drawing a dozen frames), and pages are told the user prefers reduced motion
 # (prefers-reduced-motion: reduce), which many sites answer by switching off
 # their CSS animations, carousels and parallax effects.
 case $low_end in
-on|1|yes|true) low_end=1 ;;
-off|0|no|false) low_end=0 ;;
+on|1|yes|true) low_end=1; note "low_end: on (low_end=on)" ;;
+off|0|no|false) low_end=0; note "low_end: off (low_end=off)" ;;
 *)
 	# "2 Intel Atom™ Z520, revision 106c2 running at 1333MHz"
 	cpu=$(sysinfo -cpu 2>/dev/null | head -n 1)
@@ -137,15 +210,25 @@ off|0|no|false) low_end=0 ;;
 	mhz=${cpu##*running at }
 	mhz=${mhz%%MHz*}
 	low_end=0
-	case $cpu in
-	*Atom*) low_end=1 ;;
-	*)
-		case $ncpu$mhz in
-		''|*[!0-9]*) ;;
-		*) [ "$ncpu" -le 2 ] && [ "$mhz" -lt 2000 ] && low_end=1 ;;
+	if [ "$memory_profile" = small ]; then
+		low_end=1
+		note "low_end: on (profile small)"
+	else
+		case $cpu in
+		*Atom*) low_end=1 ;;
+		*)
+			case $ncpu$mhz in
+			''|*[!0-9]*) ;;
+			*) [ "$ncpu" -le 2 ] && [ "$mhz" -lt 2000 ] && low_end=1 ;;
+			esac
+			;;
 		esac
-		;;
-	esac
+		if [ "$low_end" = 1 ]; then
+			note "low_end: on (CPU: $cpu)"
+		else
+			note "low_end: off (CPU: ${cpu:-unknown})"
+		fi
+	fi
 	;;
 esac
 if [ "$low_end" = 1 ]; then
@@ -162,7 +245,8 @@ esac
 # A notification when free memory falls below memory_warning_mb, from a
 # watcher that follows this process -- the browser, after the exec below --
 # and ends with it (see memory-watch.sh). Chromium itself tells nobody when it
-# frees memory, so this is the warning the user sees.
+# frees memory, so this is the warning the user sees. Not on a dry run.
+[ -n "$dry_run" ] && memory_warning=off
 case $memory_warning in
 off|0|no|false) ;;
 *) [ -r ./memory-watch.sh ] &&
@@ -192,7 +276,7 @@ esac
 if [ -n "$disk_cache_mb" ]; then
 	# --disk-cache-size is an int of bytes.
 	[ "$disk_cache_mb" -gt 2047 ] && disk_cache_mb=2047
-	[ -r ./clean-profile.sh ] &&
+	[ -z "$dry_run" ] && [ -r ./clean-profile.sh ] &&
 		sh ./clean-profile.sh --if-over $((disk_cache_mb * 2)) "$profile" \
 			</dev/null >/dev/null 2>&1
 	set -- --disk-cache-size=$((disk_cache_mb * 1048576)) "$@"
@@ -201,6 +285,46 @@ fi
 # and, below the second, unloads the window not used for the longest that
 # has been in the background for discard_after_min minutes (README.md,
 # "Low memory"). The same switches as the Chromium 154 port.
+#
+# Memory saver: Chrome's memory saver (HighEfficiencyMode in 114, the
+# performance_tuning.high_efficiency_mode prefs in Local State) is a policy
+# in chrome/browser/performance_manager; content_shell, which this browser
+# is, runs the performance manager with no policies, and nothing in it reads
+# those prefs, so the launcher does not touch the profile. It uses the port's own discarder
+# instead: with memory saver on, Chromium frees caches from 30 % of RAM free
+# and unloads windows idle for 2 minutes from 20 % (instead of 25 %, 12 % and
+# 5 minutes). memory_pressure and discard_after_min, when set, win.
+case $memory_saver in
+on|1|yes|true) memory_saver=1; note "memory_saver: on (memory_saver=on)" ;;
+off|0|no|false) memory_saver=0; note "memory_saver: off (memory_saver=off)" ;;
+*)
+	if [ "$memory_profile" = full ]; then
+		memory_saver=0
+		note "memory_saver: off (profile full)"
+	else
+		memory_saver=1
+		note "memory_saver: on (profile $memory_profile)"
+	fi
+	;;
+esac
+if [ -n "$memory_pressure" ]; then
+	note "memory_pressure: $memory_pressure (set)"
+elif [ "$memory_saver" = 1 ]; then
+	memory_pressure=30,20
+	note "memory_pressure: $memory_pressure (memory saver)"
+else
+	memory_pressure=25,12
+	note "memory_pressure: $memory_pressure (default)"
+fi
+if [ -n "$discard_after_min" ]; then
+	note "discard_after_min: $discard_after_min (set)"
+elif [ "$memory_saver" = 1 ]; then
+	discard_after_min=2
+	note "discard_after_min: $discard_after_min (memory saver)"
+else
+	discard_after_min=5
+	note "discard_after_min: $discard_after_min (default)"
+fi
 case $memory_pressure in
 off|0|no|false) set -- --rch-memory-pressure=off "$@" ;;
 *) set -- --rch-memory-pressure="$memory_pressure" "$@" ;;
@@ -227,18 +351,45 @@ without() { # without <comma list> <comma list of names to drop>
 	IFS=$old_ifs
 	echo "$out"
 }
+# A switch the command line gives is dropped from the launcher's, so the
+# dry run shows the value that counts (Chromium would take the last one
+# anyway); --disable-low-end-device-mode drops --enable-low-end-device-mode,
+# which Chromium would otherwise let win.
+launcher_argc=$(($# - user_argc))
+user_switches=' '
+i=0
+for arg do
+	i=$((i + 1))
+	[ "$i" -gt "$launcher_argc" ] || continue
+	case $arg in
+	--?*) user_switches="$user_switches${arg%%=*} " ;;
+	esac
+done
+case $user_switches in
+*' --disable-low-end-device-mode '*)
+	user_switches="$user_switches--enable-low-end-device-mode " ;;
+esac
 user_enable=
 user_disable=
 n=$#
-while [ "$n" -gt 0 ]; do
+i=0
+while [ "$i" -lt "$n" ]; do
 	arg=$1
 	shift
-	n=$((n - 1))
+	i=$((i + 1))
 	case $arg in
-	--enable-features=*) user_enable=${user_enable:+$user_enable,}${arg#*=} ;;
-	--disable-features=*) user_disable=${user_disable:+$user_disable,}${arg#*=} ;;
-	*) set -- "$@" "$arg" ;;
+	--enable-features=*) user_enable=${user_enable:+$user_enable,}${arg#*=}; continue ;;
+	--disable-features=*) user_disable=${user_disable:+$user_disable,}${arg#*=}; continue ;;
 	esac
+	if [ "$i" -le "$launcher_argc" ]; then
+		case $user_switches in
+		*" ${arg%%=*} "*)
+			note "dropped $arg: the command line sets ${arg%%=*}"
+			continue
+			;;
+		esac
+	fi
+	set -- "$@" "$arg"
 done
 user_both=$user_enable,$user_disable
 enable_features=$(without "$enable_features" "$user_both")
@@ -247,6 +398,11 @@ enable_features=$enable_features${enable_features:+${user_enable:+,}}$user_enabl
 disable_features=$disable_features${disable_features:+${user_disable:+,}}$user_disable
 [ -n "$disable_features" ] && set -- --disable-features="$disable_features" "$@"
 [ -n "$enable_features" ] && set -- --enable-features="$enable_features" "$@"
-# RCH_DRY_RUN=1 prints the switches, one a line, instead of starting.
-[ -n "$RCH_DRY_RUN" ] && { printf '%s\n' "$@"; exit 0; }
+# RCH_DRY_RUN=1 prints why ("# " lines) and the switches, one a line,
+# instead of starting.
+if [ -n "$dry_run" ]; then
+	printf '%s' "$why"
+	printf '%s\n' "$@"
+	exit 0
+fi
 exec "./R Chromium" --data-path="$profile" "$@"
