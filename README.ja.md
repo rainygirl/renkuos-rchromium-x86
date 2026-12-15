@@ -139,11 +139,53 @@ R Chromium の実行中、ランチャーは 20 秒ごとに空きメモリを�
 基準を変えるには `memory_warning_mb=400` のように MB で書きます。1 回だけなら
 `RCH_MEMORY_WARNING=0` と `RCH_MEMORY_WARNING_MB=<MB>` を設定します。
 
-Chrome がタブに対して行うように、メモリ不足のときにしばらく見ていないページを
-自動で破棄する機能はまだありません。Haiku の Chromium にはメモリプレッシャー
-モニターがなく、R Chromium の土台の content shell にはそれに応じるタブ
-マネージャーもありません。ランチャーのスイッチでは有効にできず、ブラウザーの
-変更が必要です (BUILDING.md の "Memory pressure and discarding")。
+R Chromium 114 は、Chrome がタブに対して行うように、メモリ不足のときに
+しばらく見ていないページを自動で破棄することはありません。Haiku の Chromium
+114 にはメモリプレッシャーモニターがなく、R Chromium の土台の content shell に
+はそれに応じるタブマネージャーもありません。ランチャーのスイッチでは有効に
+できません。arm64・x86_64 向けの 154 ビルドにはこの機能があり、114 に必要な
+作業は BUILDING.md の "Memory pressure and discarding" にあります。
+
+## ディスク使用量
+
+ブラウザーのキャッシュは、ディスクに合った上限に保たれます。プロファイルの
+あるボリュームの空きが 4 GB 未満なら 64 MB、それ以外は 256 MB です。ページ・
+スクリプト・GPU のキャッシュの合計が上限の 2 倍を超えていると、ランチャーが
+ブラウザーを起動する前にそれらを空にします (Chromium 114 はキャッシュサイズの
+指定を受け付けないため、この方法で上限を守ります。VAIO P ではこの確認は 1 秒
+未満です)。
+
+```
+disk_cache_mb=128        # launcher.conf: MB 単位の固定の上限
+disk_cache_mb=auto       # 空き容量から 64 または 256 MB (既定)
+disk_cache_mb=off        # 上限なし
+```
+
+1 回だけなら `RCH_DISK_CACHE_MB=<MB>` を設定します。
+
+すぐに容量を空けるには、R Chromium のウィンドウ (インストールした Web アプリ
+を含む) をすべて閉じてから次を実行します。
+
+```sh
+rchromium --clean-profile
+```
+
+`~/config/settings/RChromium` (または後ろに指定したディレクトリ) のプロファイル
+のキャッシュ -- ページ・スクリプト・GPU のキャッシュ、Service Worker のキャッ
+シュ、残った blob ファイル -- を削除し、空いた容量を表示します。
+
+```
+Cleaned the caches in /boot/home/config/settings/RChromium:
+  Cache: 7 MB
+  Code Cache: 194 KB
+  GPUCache: 562 KB
+  DawnCache: 562 KB
+  blob_storage: 12 KB
+Freed 8 MB. Cookies, history, bookmarks, site data and settings are untouched.
+```
+
+Cookie、履歴、ブックマーク、サイトのデータ、拡張機能、設定には触れません。
+R Chromium の実行中は何も削除せず、その旨を表示します。
 
 ## 既知の制限
 

@@ -206,9 +206,9 @@ Z520, 2 GB). R Chromium 검증에는 QEMU를 쓰지 않습니다.
 
 ## 메모리 압박과 페이지 내려놓기(discard)
 
-Chrome은 메모리가 부족해지면 한동안 보지 않은 탭을 내려놓습니다. R Chromium은
-두 포트(x86의 Chromium 114, arm64·x86_64의 154) 모두 이렇게 할 수 없고, 어떤
-스위치로도 바뀌지 않습니다.
+Chrome은 메모리가 부족해지면 한동안 보지 않은 탭을 내려놓습니다. R Chromium
+114(이 포트)는 이렇게 할 수 없고, 어떤 스위치로도 바뀌지 않습니다(arm64와
+x86_64의 154 포트는 이제 할 수 있습니다. 아래 참고).
 
 - **메모리 압박 감시기가 없습니다.** `content/browser/browser_main_loop.cc`의
   `CreateMemoryPressureMonitor()`는 Apple, Windows, Fuchsia, Linux,
@@ -222,10 +222,9 @@ Chrome은 메모리가 부족해지면 한동안 보지 않은 탭을 내려놓�
   않습니다. 그걸 조정하는 Chrome 기능 플래그나 `chrome://discards`는 작동할
   대상이 없습니다. 셸의 `chrome.tabs`는 `discarded: false,
   autoDiscardable: true`만 알려 주고 `tabs.discard`는 없습니다.
-- **154에는 기본 동작이 있지만 부르는 곳이 없습니다.** `WebContents::Discard()`
-  가 있으나(`features::kWebContentsDiscard` 뒤, Android 외에는 꺼짐)
-  `--enable-features=WebContentsDiscard`는 그 확인만 풀어 줍니다. 114에는
-  `Discard()`가 없고 `SetWasDiscarded()`만 있습니다.
+- **기본 동작이 없습니다.** 114에는 `WebContents::Discard()`가 없고
+  `SetWasDiscarded()`만 있습니다(154에는 `features::kWebContentsDiscard` 뒤에
+  `Discard()`가 있습니다).
 - **바깥에서도 방법이 없습니다.** 원격 디버깅 포트 없이는(런처는 열지
   않습니다) 스크립트가 브라우저에 닿을 수 없습니다. 렌더러 팀을 죽이는 것은
   창과 대응하지 않고(저메모리 모드에서는 렌더러 둘이 모든 페이지를 맡습니다),
@@ -237,38 +236,58 @@ warning"). VAIO P(x86, 저메모리 모드)에서 한 페이지가 `window.open`
 261 MB 늘었고, 감시 프로세스는 648 KB를 쓰며, 경고는 한 번만 떴고(시험용
 기준 1700 MB) 감시는 브라우저와 함께 끝났습니다.
 
-제대로 구현하려면(각 포트 재빌드 필요):
+154 포트(renkuos-rchromium-arm64, arm64 -35와 x86_64 -26)에는 이제 Haiku 메모리
+압박 평가기가 있고, 수준을 렌더러에 전달하며, CRITICAL에서 가장 오래 쓰지 않은
+뒤 창을 내려놓습니다. 패치는 그쪽 BUILDING.md의 "Memory pressure and
+discarding"에 있습니다. 114는 바꾸지 않았습니다. 154 패치 말고도 필요한 것:
 
-1. **Haiku 평가기.** `components/memory_pressure/system_memory_pressure_evaluator_haiku.{h,cc}`:
-   약 5초마다 `get_system_info()`로 여유 메모리(`(max_pages - used_pages) *
-   B_PAGE_SIZE`)를 읽어 두 기준(예: 여유 25 %, 12 %) 아래에서 MODERATE /
-   CRITICAL을 투표하는 `SystemMemoryPressureEvaluator`(114의 Linux 평가기와
-   같은 cooldown). `components/memory_pressure/BUILD.gn`의 `is_haiku`에 넣고,
-   `CreateDefaultSystemEvaluator()`에서 `BUILDFLAG(IS_HAIKU)`일 때 돌려주고,
-   `CreateMemoryPressureMonitor()`의 `#if`에 `|| BUILDFLAG(IS_HAIKU)`를
-   더합니다. 154에는 Haiku용 `base::GetSystemMemoryInfo()`가 이미 있고, 114는
-   선언만 있고 정의가 없습니다. 이것만으로도 기존 리스너(Blink·V8 정리, cc와
-   Skia 캐시)가 동작합니다.
-2. **셸의 discard 처리.** `ShellBrowserMainParts`가 가진
-   `base::MemoryPressureListener`가 CRITICAL(그리고 몇 분 이어진 MODERATE)에서
-   `Shell::windows()`를 돌며 가장 오래 비활성인 창 하나를 내려놓습니다
-   (154는 `GetLastActiveTimeTicks()`, 114는 `GetLastActiveTime()`). 활성
-   창, 소리를 내거나 캡처 중인 창, 탐색 중인 창은 빼고, 런처가 스위치로
-   넘기는 설정 시간보다 오래 비활성이었던 창만 대상입니다.
-   - 154: 포트에서 `kWebContentsDiscard`를 켜고
-     `web_contents->Discard(base::DoNothing())`. 탐색 컨트롤러는
-     `WasShown()`의 `SetActive()`에서 다시 불러오지만, Haiku에서 다른 창 뒤에
-     있기만 한 창은 Aura에 계속 VISIBLE이므로 셸의 활성화 처리에서
-     `WasDiscarded()`이면 `GetController().LoadIfNecessary()`를 불러야 합니다.
-   - 114: 제자리 discard가 없습니다. 같은 `BrowserContext`로 새
-     `WebContents`를 만들어 `CopyStateFrom(&old->GetController(),
-     /*needs_reload=*/true)`, `SetWasDiscarded(true)` 한 뒤 `Shell`에 바꿔
-     끼우고(`Shell`이 `web_contents_`를 소유하고 창을 거기에 묶으므로
-     `Shell::ReplaceWebContents()`가 필요합니다), 창이 활성화될 때
-     `LoadIfNecessary()`를 부릅니다. 방문 기록은 남고 입력 내용과 스크롤
-     위치는 사라집니다.
-3. **알림.** 셸이 페이지를 내려놓을 때 알림을 띄워 빈 창에 놀라지 않게 합니다.
-   런처의 경고는 그대로 둡니다.
+1. **평가기** (154와 같은
+   `components/memory_pressure/system_memory_pressure_evaluator_haiku.{h,cc}`,
+   114의 `base::MemoryPressureListener::MemoryPressureLevel` 표기로).
+   114는 Haiku용 `base::GetSystemMemoryInfo()`를 선언만 하고 정의하지
+   않으므로 `get_system_info()`를 직접 읽습니다. 그리고
+   `CreateDefaultSystemEvaluator()`와 `CreateMemoryPressureMonitor()`의
+   `#if`에 `BUILDFLAG(IS_HAIKU)`.
+2. **렌더러로 전달.** 114에서는 세 곳에서 Android 전용입니다.
+   `content/common/child_process.mojom`의 `ChildProcess.OnMemoryPressure`,
+   `content/child/child_thread_impl.cc`의 처리기,
+   `render_process_host_impl.h`의 선언과 함께
+   `RenderProcessHostImpl::NotifyMemoryPressureToRenderer()`, 그리고 그것을
+   부를 `RenderProcessHostImpl`의 리스너. 없으면 브라우저 프로세스만
+   듣습니다(저메모리 모드에서는 네트워크 서비스 포함).
+3. **154 패치가 만난 커널 버그.** CRITICAL에서 브라우저는 discardable 공유
+   메모리를 `madvise(MADV_FREE)`로 비운 뒤 해제하는데, Haiku의
+   `discard_area_range()`가 공유 매핑의 캐시를 잠근 채 두어 `munmap()`이
+   커널 패닉("_mutex_lock(): double lock")을 일으킵니다. 154 저장소의
+   `port-memory-pressure.py`처럼 `base/memory/discardable_shared_memory.cc`에서
+   Haiku일 때 그 `madvise()`를 빼야 합니다.
+4. **discarder.** 114에는 제자리 `Discard()`가 없습니다. 같은
+   `BrowserContext`로 새 `WebContents`를 만들어
+   `CopyStateFrom(&old->GetController(), /*needs_reload=*/true)`,
+   `SetWasDiscarded(true)` 한 뒤 `Shell`에 바꿔 끼웁니다. `Shell`이
+   `web_contents_`를 소유하고 창을 거기에 묶으므로
+   `Shell::ReplaceWebContents()`가 필요하고, 여기의
+   `shell_platform_delegate_aura.cc`도 따라가야 합니다(`ToolbarWidgets()`
+   맵과 확장 훅이 `WebContents*`를 키로 씀). x86 ozone 창이 활성화를 알려야
+   셸이 마지막으로 쓴 창을 알고, 내려놓은 창이 활성화될 때
+   `LoadIfNecessary()`를 부를 수 있습니다(다른 창 뒤의 Haiku 창은 Aura에 계속
+   VISIBLE이라 `WasShown()`이 오지 않습니다). 방문 기록은 남고 입력 내용과
+   스크롤 위치는 사라집니다.
+5. 페이지를 내려놓을 때의 **알림**(154는 `notify`와 창 제목을 씁니다).
+
+## 디스크 사용량
+
+런처는 프로필 볼륨의 여유 공간으로 캐시 한도를 정합니다(`disk_cache_mb`,
+README "Disk use"). Chromium 114의 content_shell은 `--disk-cache-size`를
+읽지 않으므로(Chrome은 `chrome/`에서 읽음), 런처는 그것을 넘기기만 하고 캐시
+크기는 직접 관리합니다. 브라우저를 시작하기 전에
+`packaging/clean-profile.sh --if-over <한도의 2배>`가 HTTP, 코드, GPU 캐시의
+합이 한도의 두 배를 넘었으면 비웁니다. VAIO P(Atom Z520)에서 캐시 53 MB로 이
+확인은 약 0.7초 걸립니다. `rchromium --clean-profile`은 같은 스크립트로 서비스
+워커 캐시를 포함한 모든 캐시를 비웁니다. R Chromium 프로세스가 하나라도 돌고
+있으면 거부합니다. Haiku의 `ps`는 명령줄을 64자에서 잘라 브라우저가 어느
+프로필을 열었는지 알 수 없기 때문입니다. Chromium에는 이제 따로 된 미디어
+캐시가 없으므로 `--media-cache-size`는 넘기지 않습니다.
 
 ## 함정
 

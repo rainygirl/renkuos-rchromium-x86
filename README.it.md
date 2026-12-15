@@ -147,11 +147,54 @@ Scrivete `memory_warning=off` in `~/config/settings/rchromium/launcher.conf`
 per spegnerlo, o `memory_warning_mb=400` per un altro limite in MB; per un
 solo avvio, `RCH_MEMORY_WARNING=0` e `RCH_MEMORY_WARNING_MB=<MB>`.
 
-R Chromium non scarica ancora da solo le pagine non guardate da tempo quando
-la memoria scarseggia, come fa Chrome con le schede: Chromium su Haiku non ha
-un monitor della pressione di memoria e la content shell su cui è costruito
-non ha un gestore delle schede. Nessuno switch del launcher lo attiva; serve
-una modifica al browser (BUILDING.md, "Memory pressure and discarding").
+R Chromium 114 non scarica da solo le pagine non guardate da tempo quando
+la memoria scarseggia, come fa Chrome con le schede: Chromium 114 su Haiku
+non ha un monitor della pressione di memoria e la content shell su cui è
+costruito non ha un gestore delle schede. Nessuno switch del launcher lo
+attiva. La build 154 per arm64 e x86_64 lo fa; cosa servirebbe per la 114 è
+in BUILDING.md, "Memory pressure and discarding".
+
+## Uso del disco
+
+Le cache del browser restano entro un limite adatto al disco: 64 MB se il
+volume che contiene il profilo ha meno di 4 GB liberi, altrimenti 256 MB.
+Quando le cache di pagine, script e GPU insieme superano il doppio del
+limite, il launcher le svuota prima di avviare il browser (Chromium 114 non
+accetta una dimensione della cache, quindi il limite si mantiene così; sul
+VAIO P il controllo richiede meno di un secondo).
+
+```
+disk_cache_mb=128        # in launcher.conf: un limite fisso in MB
+disk_cache_mb=auto       # 64 o 256 MB in base allo spazio libero (predefinito)
+disk_cache_mb=off        # nessun limite
+```
+
+`RCH_DISK_CACHE_MB=<MB>` fa lo stesso per un solo avvio.
+
+Per liberare spazio subito, chiudi tutte le finestre di R Chromium (e le web
+app installate) ed esegui
+
+```sh
+rchromium --clean-profile
+```
+
+Cancella le cache del profilo in `~/config/settings/RChromium` (o nella
+directory indicata dopo il comando) -- cache di pagine, script e GPU, cache
+dei service worker e file blob rimasti -- e dice quanto spazio ha liberato:
+
+```
+Cleaned the caches in /boot/home/config/settings/RChromium:
+  Cache: 7 MB
+  Code Cache: 194 KB
+  GPUCache: 562 KB
+  DawnCache: 562 KB
+  blob_storage: 12 KB
+Freed 8 MB. Cookies, history, bookmarks, site data and settings are untouched.
+```
+
+Cookie, cronologia, segnalibri, dati dei siti, estensioni e impostazioni non
+vengono toccati. Mentre R Chromium è in esecuzione non cancella nulla e lo
+dice.
 
 ## Limiti noti
 

@@ -2,7 +2,11 @@
 # R Chromium (x86, Chromium 114). content_shell resolves its resources relative
 # to its own path and needs a fontconfig file; the flags are what this port
 # requires: software compositing, no GPU handshake. Renderers run in their own
-# processes and drop root.
+# processes and drop root. update-check.sh, memory-watch.sh and
+# clean-profile.sh go next to it.
+#
+#   rchromium [Chromium switches] [URL]
+#   rchromium --clean-profile [profile dir]   empty the profile's caches
 self="$(readlink -f "$0" 2>/dev/null || echo "$0")"
 cd "$(dirname "$self")" || exit 1
 FONTCONFIG_FILE="$PWD/rchromium-fonts.conf"
@@ -18,10 +22,13 @@ ulimit -n 8192 2>/dev/null
 #   update_check=on|off        RCH_UPDATE_CHECK  (default on)
 #   memory_warning=on|off      RCH_MEMORY_WARNING     (default on)
 #   memory_warning_mb=<MB>     RCH_MEMORY_WARNING_MB  (default 256)
+#   disk_cache_mb=auto|off|<MB>
+#                              RCH_DISK_CACHE_MB      (default auto)
 low_memory=auto
 update_check=on
 memory_warning=on
 memory_warning_mb=256
+disk_cache_mb=auto
 conf="$HOME/config/settings/rchromium/launcher.conf"
 if [ -r "$conf" ]; then
 	while IFS='= 	' read -r key value _; do
@@ -30,6 +37,7 @@ if [ -r "$conf" ]; then
 		update_check) update_check=$value ;;
 		memory_warning) memory_warning=$value ;;
 		memory_warning_mb) memory_warning_mb=$value ;;
+		disk_cache_mb) disk_cache_mb=$value ;;
 		esac
 	done < "$conf"
 fi
@@ -37,6 +45,17 @@ low_memory=${RCH_LOW_MEMORY:-$low_memory}
 update_check=${RCH_UPDATE_CHECK:-$update_check}
 memory_warning=${RCH_MEMORY_WARNING:-$memory_warning}
 memory_warning_mb=${RCH_MEMORY_WARNING_MB:-$memory_warning_mb}
+disk_cache_mb=${RCH_DISK_CACHE_MB:-$disk_cache_mb}
+
+# The profile (--data-path, below).
+profile=$HOME/config/settings/RChromium
+
+# rchromium --clean-profile [dir]: delete the profile's caches, only while
+# R Chromium is not running, and say how much that freed (clean-profile.sh).
+if [ "$1" = --clean-profile ]; then
+	[ $# -le 2 ] || { echo "usage: rchromium --clean-profile [profile dir]" >&2; exit 1; }
+	exec sh ./clean-profile.sh "${2:-$profile}"
+fi
 
 # A newer package in the repository? Checked in the background, at most once
 # a day, and silent on any error (see update-check.sh).
@@ -89,7 +108,7 @@ if [ "${RCH_SINGLE_PROCESS:-0}" = "1" ]; then
 fi
 # A notification when free memory falls below memory_warning_mb, from a
 # watcher that follows this process -- the browser, after the exec below --
-# and ends with it (see memory-watch.sh). Chromium on Haiku has no memory
+# and ends with it (see memory-watch.sh). Chromium 114 on Haiku has no memory
 # pressure monitor of its own, so this is the only warning there is.
 case $memory_warning in
 off|0|no|false) ;;
@@ -97,4 +116,32 @@ off|0|no|false) ;;
 	(sh ./memory-watch.sh $$ "$memory_warning_mb" "$self" \
 		</dev/null >/dev/null 2>&1 &) ;;
 esac
-exec "./R Chromium" --data-path="$HOME/config/settings/RChromium" "$@"
+
+# Disk use: auto is 64 MB when the profile's volume has less than 4 GB free
+# and 256 MB otherwise. Chromium 114 in content_shell does not read
+# --disk-cache-size (Chrome does, in chrome/), so the launcher keeps the HTTP
+# cache, the code cache and the GPU caches in bounds itself: when together
+# they have grown past twice the limit they are emptied before the browser
+# starts. The switch is passed for a build that reads it.
+case $disk_cache_mb in
+off|0|no|false) disk_cache_mb= ;;
+''|*[!0-9]*)
+	d=$profile
+	while [ ! -d "$d" ] && [ "$d" != / ]; do d=$(dirname "$d"); done
+	free=$(stat -f -c '%a %S' "$d" 2>/dev/null)
+	case $free in
+	*[0-9]' '[0-9]*) free=$((${free% *} * ${free#* } / 1048576)) ;;
+	*) free=0 ;;
+	esac
+	[ "$free" -lt 4096 ] && disk_cache_mb=64 || disk_cache_mb=256
+	;;
+esac
+if [ -n "$disk_cache_mb" ]; then
+	# --disk-cache-size is an int of bytes.
+	[ "$disk_cache_mb" -gt 2047 ] && disk_cache_mb=2047
+	[ -r ./clean-profile.sh ] &&
+		sh ./clean-profile.sh --if-over $((disk_cache_mb * 2)) "$profile" \
+			</dev/null >/dev/null 2>&1
+	set -- --disk-cache-size=$((disk_cache_mb * 1048576)) "$@"
+fi
+exec "./R Chromium" --data-path="$profile" "$@"

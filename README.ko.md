@@ -137,11 +137,52 @@ R Chromium이 실행되는 동안 런처가 20초마다 남은 메모리를 확�
 기준을 바꾸려면 `memory_warning_mb=400`처럼 MB 단위로 쓰세요. 한 번만 바꿀
 때는 `RCH_MEMORY_WARNING=0`, `RCH_MEMORY_WARNING_MB=<MB>`를 설정합니다.
 
-Chrome이 탭에 하듯 메모리가 부족할 때 한동안 보지 않은 페이지를 스스로
-내려놓는 기능은 아직 없습니다. Haiku의 Chromium에는 메모리 압박 감시기가 없고,
-R Chromium의 바탕인 content shell에는 그 신호를 받아 처리할 탭 관리자가
-없습니다. 런처 스위치로는 켤 수 없고 브라우저 수정이 필요합니다(BUILDING.md,
-"Memory pressure and discarding").
+R Chromium 114는 Chrome이 탭에 하듯 메모리가 부족할 때 한동안 보지 않은
+페이지를 스스로 내려놓지 않습니다. Haiku의 Chromium 114에는 메모리 압박
+감시기가 없고, R Chromium의 바탕인 content shell에는 그 신호를 받아 처리할 탭
+관리자가 없습니다. 런처 스위치로는 켤 수 없습니다. arm64·x86_64용 154 빌드는
+이 기능이 있고, 114에 필요한 작업은 BUILDING.md의 "Memory pressure and
+discarding"에 있습니다.
+
+## 디스크 사용량
+
+브라우저 캐시는 디스크에 맞는 한도로 유지됩니다. 프로필이 있는 볼륨의 여유
+공간이 4 GB보다 적으면 64 MB, 아니면 256 MB입니다. 페이지·스크립트·GPU 캐시를
+합친 크기가 한도의 두 배를 넘으면 런처가 브라우저를 시작하기 전에 비웁니다
+(Chromium 114는 캐시 크기 설정을 받지 않아서 이렇게 한도를 지킵니다. VAIO
+P에서 이 확인은 1초도 걸리지 않습니다).
+
+```
+disk_cache_mb=128        # launcher.conf: MB 단위 고정 한도
+disk_cache_mb=auto       # 여유 공간에 따라 64 또는 256 MB (기본값)
+disk_cache_mb=off        # 한도 없음
+```
+
+한 번만 바꿀 때는 `RCH_DISK_CACHE_MB=<MB>`를 설정합니다.
+
+지금 바로 공간을 비우려면 R Chromium 창(설치한 웹 앱 포함)을 모두 닫고
+다음을 실행합니다.
+
+```sh
+rchromium --clean-profile
+```
+
+`~/config/settings/RChromium`(또는 뒤에 적은 디렉터리)에 있는 프로필의
+캐시 -- 페이지·스크립트·GPU 캐시, 서비스 워커 캐시, 남은 blob 파일 -- 를 지우고
+얼마나 비웠는지 알려 줍니다.
+
+```
+Cleaned the caches in /boot/home/config/settings/RChromium:
+  Cache: 7 MB
+  Code Cache: 194 KB
+  GPUCache: 562 KB
+  DawnCache: 562 KB
+  blob_storage: 12 KB
+Freed 8 MB. Cookies, history, bookmarks, site data and settings are untouched.
+```
+
+쿠키, 방문 기록, 북마크, 사이트 데이터, 확장 기능, 설정은 건드리지 않습니다.
+R Chromium이 실행 중이면 아무것도 지우지 않고 그렇다고 알려 줍니다.
 
 ## 알려진 제한
 
