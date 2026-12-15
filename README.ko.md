@@ -125,6 +125,24 @@ JavaScript 힙 한도가 139 MB가 됩니다. 자세한 내용은 영어 README�
 `launcher.conf`에 `update_check=off`를 쓰거나 `RCH_UPDATE_CHECK=0`을
 설정하세요.
 
+## 메모리 부족 경고
+
+R Chromium이 실행되는 동안 런처가 20초마다 남은 메모리를 확인합니다
+(`sysinfo -mem`). 256 MB보다 적게 남으면 알림을 띄워, 시스템 메모리가 바닥나기
+전에 창을 닫을 수 있게 합니다. 한 번 경고한 뒤에는 남은 메모리가 기준의 1.5배
+위로 회복되어야 다시 경고합니다. 감시는 브라우저와 함께 끝나고 1 MB도 쓰지
+않습니다.
+
+끄려면 `~/config/settings/rchromium/launcher.conf`에 `memory_warning=off`를,
+기준을 바꾸려면 `memory_warning_mb=400`처럼 MB 단위로 쓰세요. 한 번만 바꿀
+때는 `RCH_MEMORY_WARNING=0`, `RCH_MEMORY_WARNING_MB=<MB>`를 설정합니다.
+
+Chrome이 탭에 하듯 메모리가 부족할 때 한동안 보지 않은 페이지를 스스로
+내려놓는 기능은 아직 없습니다. Haiku의 Chromium에는 메모리 압박 감시기가 없고,
+R Chromium의 바탕인 content shell에는 그 신호를 받아 처리할 탭 관리자가
+없습니다. 런처 스위치로는 켤 수 없고 브라우저 수정이 필요합니다(BUILDING.md,
+"Memory pressure and discarding").
+
 ## 알려진 제한
 
 - **웹 저장소가 실행 사이에 유지되지 않습니다.** 쿠키, localStorage, 사이트

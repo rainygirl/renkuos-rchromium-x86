@@ -157,6 +157,28 @@ The launcher is `packaging/rchromium.sh` in this repository (installed as
 `/boot/system/apps/RChromium/rchromium.sh`), and the check is
 `packaging/update-check.sh`.
 
+## Low-memory warning
+
+While R Chromium runs, the launcher checks the free memory every 20 seconds
+(`sysinfo -mem`). When less than 256 MB is free, a notification says so, so
+that you can close windows before the system runs out. It warns once, and
+again only after free memory has come back above one and a half times the
+limit. The watcher ends with the browser and takes under 1 MB.
+
+```
+memory_warning=off       # in ~/config/settings/rchromium/launcher.conf: no warning
+memory_warning_mb=400    # warn below 400 MB instead of 256
+```
+
+`RCH_MEMORY_WARNING=0` and `RCH_MEMORY_WARNING_MB=<MB>` do the same for one
+launch. The watcher is `packaging/memory-watch.sh`.
+
+R Chromium does not yet unload pages you have not looked at for a while when
+memory runs low, as Chrome does with its tabs: Chromium on Haiku has no
+memory pressure monitor, and the content shell R Chromium is built on has no
+tab manager to act on one. No launcher switch turns that on; it needs a
+change to the browser (see BUILDING.md, "Memory pressure and discarding").
+
 ## Known limits
 
 - **Web storage does not persist between launches.** Cookies, localStorage

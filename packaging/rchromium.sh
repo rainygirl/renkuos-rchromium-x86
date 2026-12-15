@@ -16,19 +16,27 @@ ulimit -n 8192 2>/dev/null
 # overridden by the environment.
 #   low_memory=auto|on|off     RCH_LOW_MEMORY    (default auto)
 #   update_check=on|off        RCH_UPDATE_CHECK  (default on)
+#   memory_warning=on|off      RCH_MEMORY_WARNING     (default on)
+#   memory_warning_mb=<MB>     RCH_MEMORY_WARNING_MB  (default 256)
 low_memory=auto
 update_check=on
+memory_warning=on
+memory_warning_mb=256
 conf="$HOME/config/settings/rchromium/launcher.conf"
 if [ -r "$conf" ]; then
-	while IFS='= 	' read -r key value; do
+	while IFS='= 	' read -r key value _; do
 		case $key in
 		low_memory) low_memory=$value ;;
 		update_check) update_check=$value ;;
+		memory_warning) memory_warning=$value ;;
+		memory_warning_mb) memory_warning_mb=$value ;;
 		esac
 	done < "$conf"
 fi
 low_memory=${RCH_LOW_MEMORY:-$low_memory}
 update_check=${RCH_UPDATE_CHECK:-$update_check}
+memory_warning=${RCH_MEMORY_WARNING:-$memory_warning}
+memory_warning_mb=${RCH_MEMORY_WARNING_MB:-$memory_warning_mb}
 
 # A newer package in the repository? Checked in the background, at most once
 # a day, and silent on any error (see update-check.sh).
@@ -79,4 +87,14 @@ fi
 if [ "${RCH_SINGLE_PROCESS:-0}" = "1" ]; then
 	set -- --single-process "$@"
 fi
+# A notification when free memory falls below memory_warning_mb, from a
+# watcher that follows this process -- the browser, after the exec below --
+# and ends with it (see memory-watch.sh). Chromium on Haiku has no memory
+# pressure monitor of its own, so this is the only warning there is.
+case $memory_warning in
+off|0|no|false) ;;
+*) [ -r ./memory-watch.sh ] &&
+	(sh ./memory-watch.sh $$ "$memory_warning_mb" "$self" \
+		</dev/null >/dev/null 2>&1 &) ;;
+esac
 exec "./R Chromium" --data-path="$HOME/config/settings/RChromium" "$@"

@@ -127,6 +127,24 @@ VAIO P で同じ 3 ページを開くと、システムの使用メモリの増�
 (確認は起動の 30 秒後)、ネットワークがなければ何も表示しません。止めるには
 `launcher.conf` に `update_check=off` と書くか、`RCH_UPDATE_CHECK=0` を設定します。
 
+## メモリ不足の警告
+
+R Chromium の実行中、ランチャーは 20 秒ごとに空きメモリを確かめます
+(`sysinfo -mem`)。256 MB を下回ると通知を出し、システムのメモリが尽きる前に
+ウィンドウを閉じられるようにします。警告は一度だけで、空きメモリが基準の 1.5 倍
+より上に戻ってから再び警告します。監視はブラウザーと一緒に終わり、使うメモリは
+1 MB 未満です。
+
+止めるには `~/config/settings/rchromium/launcher.conf` に `memory_warning=off`、
+基準を変えるには `memory_warning_mb=400` のように MB で書きます。1 回だけなら
+`RCH_MEMORY_WARNING=0` と `RCH_MEMORY_WARNING_MB=<MB>` を設定します。
+
+Chrome がタブに対して行うように、メモリ不足のときにしばらく見ていないページを
+自動で破棄する機能はまだありません。Haiku の Chromium にはメモリプレッシャー
+モニターがなく、R Chromium の土台の content shell にはそれに応じるタブ
+マネージャーもありません。ランチャーのスイッチでは有効にできず、ブラウザーの
+変更が必要です (BUILDING.md の "Memory pressure and discarding")。
+
 ## 既知の制限
 
 - **ウェブストレージは起動間で保持されません。** Cookie、localStorage、

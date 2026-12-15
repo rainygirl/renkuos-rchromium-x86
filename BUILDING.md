@@ -171,8 +171,9 @@ pkgman install -y ../rchromium_x86-<new>.hpkg
 ```
 
 The launcher, `apps/RChromium/rchromium.sh`, is `packaging/rchromium.sh` in
-this repository, and `packaging/update-check.sh` goes next to it. To change
-only those two files, no build and no Haiku machine are needed:
+this repository, and `packaging/update-check.sh` and
+`packaging/memory-watch.sh` go next to it. To change only those files, no
+build and no Haiku machine are needed:
 renkuos-rchromium-arm64's `packaging/replace-in-hpkg.sh` extracts the
 published package, writes the files over the old ones (the launcher keeps its
 icon and signature attributes), sets the revision and creates the package
@@ -183,7 +184,8 @@ again with the old one's compression. Run it where the Linux build of
 PACKAGE_TOOL=<package> sh replace-in-hpkg.sh \
     rchromium_x86-114.0.5735.199-26-x86_gcc2.hpkg 27 out \
     "apps/RChromium/rchromium.sh=packaging/rchromium.sh" \
-    "apps/RChromium/update-check.sh=packaging/update-check.sh"
+    "apps/RChromium/update-check.sh=packaging/update-check.sh" \
+    "apps/RChromium/memory-watch.sh=packaging/memory-watch.sh"
 ```
 
 Check the result with `package list -a`: `rchromium.sh` must still carry
@@ -226,6 +228,81 @@ Sony VAIO P, Atom Z520, 2 GB). QEMU is not used to verify R Chromium.
   removes its temporary directory. These are the same checks as
   renkuos-rchromium-arm64's `smoke/run.sh --cookies --ime`. `--help` lists
   the options.
+
+## Memory pressure and discarding
+
+Chrome unloads ("discards") tabs that have not been looked at for a while
+when the system runs short of memory. R Chromium cannot do that, in either
+port (Chromium 114 for x86, 154 for arm64 and x86_64), and no switch changes
+it:
+
+- **No memory pressure monitor.** `CreateMemoryPressureMonitor()` in
+  `content/browser/browser_main_loop.cc` makes a
+  `MultiSourceMemoryPressureMonitor` only on Apple, Windows, Fuchsia, Linux,
+  ChromeOS (and Android in 154); on Haiku it returns null.
+  `SystemMemoryPressureEvaluator::CreateDefaultSystemEvaluator()` has no Haiku
+  case either. So `base::MemoryPressureMonitor::Get()` is null and no
+  `MemoryPressureListener` ever hears a level: renderers never purge their
+  caches or collect V8 garbage early because memory is low.
+- **No tab manager.** The browser is content_shell. Discarding lives in
+  `chrome/browser/resource_coordinator` and `performance_manager`, which are
+  not built, so the Chrome features that tune it, and `chrome://discards`,
+  have nothing to act on. The shell's `chrome.tabs` reports
+  `discarded: false, autoDiscardable: true` and has no `tabs.discard`.
+- **154 has the primitive, nobody calls it.** `WebContents::Discard()` exists
+  (behind `features::kWebContentsDiscard`, off outside Android;
+  `--enable-features=WebContentsDiscard` only turns the guard off). 114 has no
+  `Discard()`, only `SetWasDiscarded()`.
+- **Nothing from outside.** Without a remote debugging port (which the
+  launcher does not open) a script cannot reach the browser. Killing
+  renderer teams does not map to windows: in low-memory mode two renderers
+  serve all pages, and content_shell does not reload a page whose renderer
+  died.
+
+So the launcher only warns (`packaging/memory-watch.sh`, README "Low-memory
+warning"). Measured on the VAIO P (x86, low-memory mode, three windows:
+Wikipedia, Hacker News, BBC News opened from one page with `window.open`):
+used memory grew by 229 and 261 MB, the watcher itself takes 648 KB, the
+warning fired once (a test limit of 1700 MB) and the watcher ended with the
+browser.
+
+What a real implementation needs (a rebuild of each port):
+
+1. **A Haiku evaluator.** `components/memory_pressure/system_memory_pressure_evaluator_haiku.{h,cc}`:
+   a `SystemMemoryPressureEvaluator` with a `base::RepeatingTimer` (about
+   5 s) that reads `get_system_info()` (free = `(max_pages - used_pages) *
+   B_PAGE_SIZE`) and votes MODERATE / CRITICAL below two thresholds (for
+   example 25 % and 12 % of RAM free, with the cooldown the Linux evaluator in
+   114 uses). Add it to `components/memory_pressure/BUILD.gn` under
+   `is_haiku`, return it from `CreateDefaultSystemEvaluator()` under
+   `BUILDFLAG(IS_HAIKU)`, and add `|| BUILDFLAG(IS_HAIKU)` to the `#if` in
+   `CreateMemoryPressureMonitor()`. 154 already has a Haiku
+   `base::GetSystemMemoryInfo()` (`base/process/process_metrics_haiku.cc`);
+   114 declares it for Haiku but does not define it. This alone makes the
+   existing listeners (Blink and V8 purges, cc and Skia caches) work.
+2. **A discarder in the shell.** A `base::MemoryPressureListener` owned by
+   `ShellBrowserMainParts`: on CRITICAL (and on MODERATE after a few minutes)
+   it walks `Shell::windows()` and discards the one inactive longest
+   (`GetLastActiveTimeTicks()` in 154, `GetLastActiveTime()` in 114), never
+   the active window, one that is audible or capturing, or one with a
+   navigation in flight, and only if it has been inactive for longer than a
+   setting (passed by the launcher as a switch, like the other launcher
+   settings).
+   - 154: `web_contents->Discard(base::DoNothing())`, with
+     `kWebContentsDiscard` enabled by the port. The navigation controller
+     reloads it in `SetActive()` on `WasShown()`, but a Haiku window that is
+     merely behind others stays VISIBLE to Aura, so the shell's activation
+     handler must call `GetController().LoadIfNecessary()` when
+     `WasDiscarded()`.
+   - 114: no in-place discard. Create a new `WebContents` for the same
+     `BrowserContext`, `CopyStateFrom(&old->GetController(),
+     /*needs_reload=*/true)`, `SetWasDiscarded(true)`, swap it into the
+     `Shell` (which owns `web_contents_` and binds its window to it, so this
+     needs a `Shell::ReplaceWebContents()`), and call `LoadIfNecessary()`
+     when the window is activated. History survives; form contents and
+     scroll position do not.
+3. **A notification** from the shell when it discards, so a blank window is
+   not a surprise; the launcher's warning can then stay as it is.
 
 ## Traps
 

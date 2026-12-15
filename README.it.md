@@ -134,6 +134,25 @@ L'avvio non rallenta (il controllo parte 30 secondi dopo) e senza rete non
 compare nulla. Per spegnerlo scrivete `update_check=off` in `launcher.conf` o
 impostate `RCH_UPDATE_CHECK=0`.
 
+## Avviso di memoria scarsa
+
+Mentre R Chromium è aperto, il launcher controlla la memoria libera ogni 20
+secondi (`sysinfo -mem`). Quando ne restano meno di 256 MB compare una
+notifica, così potete chiudere qualche finestra prima che il sistema resti
+senza memoria. Avvisa una volta, e di nuovo solo dopo che la memoria libera è
+risalita sopra una volta e mezza il limite. Il controllo termina con il
+browser e occupa meno di 1 MB.
+
+Scrivete `memory_warning=off` in `~/config/settings/rchromium/launcher.conf`
+per spegnerlo, o `memory_warning_mb=400` per un altro limite in MB; per un
+solo avvio, `RCH_MEMORY_WARNING=0` e `RCH_MEMORY_WARNING_MB=<MB>`.
+
+R Chromium non scarica ancora da solo le pagine non guardate da tempo quando
+la memoria scarseggia, come fa Chrome con le schede: Chromium su Haiku non ha
+un monitor della pressione di memoria e la content shell su cui è costruito
+non ha un gestore delle schede. Nessuno switch del launcher lo attiva; serve
+una modifica al browser (BUILDING.md, "Memory pressure and discarding").
+
 ## Limiti noti
 
 - **Lo storage web non persiste tra un avvio e l'altro.** Cookie, localStorage
