@@ -22,12 +22,19 @@ ulimit -n 8192 2>/dev/null
 #   update_check=on|off        RCH_UPDATE_CHECK  (default on)
 #   memory_warning=on|off      RCH_MEMORY_WARNING     (default on)
 #   memory_warning_mb=<MB>     RCH_MEMORY_WARNING_MB  (default 256)
+#   memory_pressure=<moderate>,<critical>|off
+#                              RCH_MEMORY_PRESSURE    (default 25,12: percent
+#                              of RAM free below which Chromium frees memory)
+#   discard_after_min=<min>|off
+#                              RCH_DISCARD_AFTER_MIN  (default 5)
 #   disk_cache_mb=auto|off|<MB>
 #                              RCH_DISK_CACHE_MB      (default auto)
 low_memory=auto
 update_check=on
 memory_warning=on
 memory_warning_mb=256
+memory_pressure=25,12
+discard_after_min=5
 disk_cache_mb=auto
 conf="$HOME/config/settings/rchromium/launcher.conf"
 if [ -r "$conf" ]; then
@@ -37,6 +44,8 @@ if [ -r "$conf" ]; then
 		update_check) update_check=$value ;;
 		memory_warning) memory_warning=$value ;;
 		memory_warning_mb) memory_warning_mb=$value ;;
+		memory_pressure) memory_pressure=$value ;;
+		discard_after_min) discard_after_min=$value ;;
 		disk_cache_mb) disk_cache_mb=$value ;;
 		esac
 	done < "$conf"
@@ -45,6 +54,8 @@ low_memory=${RCH_LOW_MEMORY:-$low_memory}
 update_check=${RCH_UPDATE_CHECK:-$update_check}
 memory_warning=${RCH_MEMORY_WARNING:-$memory_warning}
 memory_warning_mb=${RCH_MEMORY_WARNING_MB:-$memory_warning_mb}
+memory_pressure=${RCH_MEMORY_PRESSURE:-$memory_pressure}
+discard_after_min=${RCH_DISCARD_AFTER_MIN:-$discard_after_min}
 disk_cache_mb=${RCH_DISK_CACHE_MB:-$disk_cache_mb}
 
 # The profile (--data-path, below).
@@ -108,8 +119,8 @@ if [ "${RCH_SINGLE_PROCESS:-0}" = "1" ]; then
 fi
 # A notification when free memory falls below memory_warning_mb, from a
 # watcher that follows this process -- the browser, after the exec below --
-# and ends with it (see memory-watch.sh). Chromium 114 on Haiku has no memory
-# pressure monitor of its own, so this is the only warning there is.
+# and ends with it (see memory-watch.sh). Chromium itself tells nobody when it
+# frees memory, so this is the warning the user sees.
 case $memory_warning in
 off|0|no|false) ;;
 *) [ -r ./memory-watch.sh ] &&
@@ -144,4 +155,16 @@ if [ -n "$disk_cache_mb" ]; then
 			</dev/null >/dev/null 2>&1
 	set -- --disk-cache-size=$((disk_cache_mb * 1048576)) "$@"
 fi
+# Memory pressure: Chromium frees caches below the first share of free RAM
+# and, below the second, unloads the window not used for the longest that
+# has been in the background for discard_after_min minutes (README.md,
+# "Low memory"). The same switches as the Chromium 154 port.
+case $memory_pressure in
+off|0|no|false) set -- --rch-memory-pressure=off "$@" ;;
+*) set -- --rch-memory-pressure="$memory_pressure" "$@" ;;
+esac
+case $discard_after_min in
+off|no|false) set -- --rch-discard=off "$@" ;;
+*) set -- --rch-discard="$discard_after_min" "$@" ;;
+esac
 exec "./R Chromium" --data-path="$profile" "$@"

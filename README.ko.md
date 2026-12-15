@@ -137,12 +137,30 @@ R Chromium이 실행되는 동안 런처가 20초마다 남은 메모리를 확�
 기준을 바꾸려면 `memory_warning_mb=400`처럼 MB 단위로 쓰세요. 한 번만 바꿀
 때는 `RCH_MEMORY_WARNING=0`, `RCH_MEMORY_WARNING_MB=<MB>`를 설정합니다.
 
-R Chromium 114는 Chrome이 탭에 하듯 메모리가 부족할 때 한동안 보지 않은
-페이지를 스스로 내려놓지 않습니다. Haiku의 Chromium 114에는 메모리 압박
-감시기가 없고, R Chromium의 바탕인 content shell에는 그 신호를 받아 처리할 탭
-관리자가 없습니다. 런처 스위치로는 켤 수 없습니다. arm64·x86_64용 154 빌드는
-이 기능이 있고, 114에 필요한 작업은 BUILDING.md의 "Memory pressure and
-discarding"에 있습니다.
+## 메모리가 부족할 때
+
+여유 메모리가 줄어들면 R Chromium은 Chrome처럼 스스로 메모리를 비웁니다.
+
+- 여유 메모리가 RAM의 25 %(VAIO P의 2 GB에서는 약 510 MB) 아래로 내려가면
+  페이지들이 다시 만들 수 있는 것들(캐시된 이미지와 글꼴, JavaScript 가비지)을
+  버립니다.
+- 12 %(VAIO P에서는 약 245 MB) 아래로 내려가면 가장 오래 뒤에 있던 창의 페이지도
+  내려놓습니다(그 창이 5분 이상 쓰이지 않았을 때). 페이지를 닫아 메모리를
+  비우고 창은 남겨 두며, 창 제목에 "(unloaded to free memory)"가 붙고 어떤
+  페이지인지 알림이 뜹니다. 그 창으로 돌아가면 페이지를 다시 불러옵니다(Chrome
+  처럼 입력하던 내용과 스크롤 위치는 사라집니다). 지금 쓰는 창, 소리를 내는
+  페이지, 아직 불러오는 페이지는 내려놓지 않으며, 30초에 창 하나까지만
+  내려놓습니다.
+
+```
+memory_pressure=30,15    # launcher.conf: RAM 대비 여유 비율 % (기본 25,12)
+memory_pressure=off      # 메모리 압박 처리를 하지 않음
+discard_after_min=10     # 10분 이상 안 쓴 창만 내려놓음 (기본 5)
+discard_after_min=off    # 캐시는 비우되 창은 내려놓지 않음
+```
+
+한 번만 바꿀 때는 `RCH_MEMORY_PRESSURE`, `RCH_DISCARD_AFTER_MIN`을 씁니다.
+설치한 웹 앱은 기본값을 씁니다. arm64·x86_64용 154 빌드와 같은 설정입니다.
 
 ## 디스크 사용량
 

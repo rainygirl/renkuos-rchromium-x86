@@ -147,12 +147,33 @@ Scrivete `memory_warning=off` in `~/config/settings/rchromium/launcher.conf`
 per spegnerlo, o `memory_warning_mb=400` per un altro limite in MB; per un
 solo avvio, `RCH_MEMORY_WARNING=0` e `RCH_MEMORY_WARNING_MB=<MB>`.
 
-R Chromium 114 non scarica da solo le pagine non guardate da tempo quando
-la memoria scarseggia, come fa Chrome con le schede: Chromium 114 su Haiku
-non ha un monitor della pressione di memoria e la content shell su cui è
-costruito non ha un gestore delle schede. Nessuno switch del launcher lo
-attiva. La build 154 per arm64 e x86_64 lo fa; cosa servirebbe per la 114 è
-in BUILDING.md, "Memory pressure and discarding".
+## Memoria scarsa
+
+Quando la memoria libera scarseggia, R Chromium ne libera da solo, come fa
+Chrome:
+
+- Sotto il 25 % della RAM libera (circa 510 MB sui 2 GB del VAIO P), le pagine
+  lasciano ciò che possono ricostruire: immagini e font in cache, la
+  spazzatura di JavaScript.
+- Sotto il 12 % (circa 245 MB sul VAIO P) scarica anche la finestra rimasta più a
+  lungo in secondo piano, se non è stata usata da almeno 5 minuti: la pagina
+  viene chiusa per liberarne la memoria, la finestra resta, il suo titolo
+  dice "(unloaded to free memory)" e una notifica indica la pagina. Tornate
+  alla finestra e la pagina si ricarica (il contenuto dei moduli e la
+  posizione di scorrimento vanno persi, come in Chrome). Non scarica mai la
+  finestra che state usando, una pagina che riproduce audio o una ancora in
+  caricamento, e scarica al massimo una finestra ogni 30 secondi.
+
+```
+memory_pressure=30,15    # in launcher.conf: percentuale di RAM libera (predefinito 25,12)
+memory_pressure=off      # nessuna gestione della pressione di memoria
+discard_after_min=10     # scarica solo finestre inutilizzate da 10 minuti (predefinito 5)
+discard_after_min=off    # libera le cache, ma non scarica mai una finestra
+```
+
+`RCH_MEMORY_PRESSURE` e `RCH_DISCARD_AFTER_MIN` fanno lo stesso per un solo
+avvio. Le web app installate usano i valori predefiniti. Sono le stesse
+impostazioni della build 154 per arm64 e x86_64.
 
 ## Uso del disco
 

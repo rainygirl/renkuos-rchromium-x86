@@ -92,6 +92,17 @@ void SetBrowserChromeExtensionAction(gfx::AcceleratedWidget widget,
 void SetNativeWindowTitle(gfx::AcceleratedWidget widget,
                           const std::string& title);
 
+// Run `callback` with true when the window behind `widget` becomes the active
+// window and with false when it stops being it; a null callback stops that.
+// It runs on the BWindow's looper thread, so it must hop to the UI thread
+// itself. Aura does not track activation for content_shell here, and a Haiku
+// window behind others stays VISIBLE to it, so this is the only way the shell
+// learns which window was used last (it unloads the one unused for longest
+// when memory runs out, and loads it again when it comes to the front).
+// Works with or without a toolbar. Call on the UI thread.
+void SetWindowActivationCallback(gfx::AcceleratedWidget widget,
+                                 base::RepeatingCallback<void(bool)> callback);
+
 // Give a file the icon attributes Tracker and Deskbar read, so an installed
 // web app's launcher carries the site's own icon.
 //

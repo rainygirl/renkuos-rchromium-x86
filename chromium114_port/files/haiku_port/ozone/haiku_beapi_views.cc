@@ -118,6 +118,21 @@ class BrowserNativeWindow : public BWindow {
     Hide();
     return false;
   }
+
+  // Called with the window locked, on its looper thread.
+  void WindowActivated(bool active) override {
+    BWindow::WindowActivated(active);
+    if (!activation_callback_.is_null())
+      activation_callback_.Run(active);
+  }
+
+  // Set with the window locked (SetWindowActivationCallback()).
+  void SetActivationCallback(base::RepeatingCallback<void(bool)> callback) {
+    activation_callback_ = std::move(callback);
+  }
+
+ private:
+  base::RepeatingCallback<void(bool)> activation_callback_;
 };
 
 gfx::Point ToPoint(BPoint where) {
@@ -1844,6 +1859,17 @@ void SetNativeWindowTitle(gfx::AcceleratedWidget widget,
   if (window == nullptr || title.empty() || !window->Lock())
     return;
   window->SetTitle(title.c_str());
+  window->Unlock();
+}
+
+void SetWindowActivationCallback(gfx::AcceleratedWidget widget,
+                                 base::RepeatingCallback<void(bool)> callback) {
+  BWindow* window = NativeWindowFor(widget);
+  if (window == nullptr || !window->Lock())
+    return;
+  // Every browser window is a BrowserNativeWindow; this file has RTTI.
+  if (auto* native = dynamic_cast<BrowserNativeWindow*>(window))
+    native->SetActivationCallback(std::move(callback));
   window->Unlock();
 }
 

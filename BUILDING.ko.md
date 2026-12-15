@@ -41,7 +41,11 @@
   자체 파일시스템에서 빌드하십시오. Haiku 트리에는 `Screenshot/`과
   `screenshot/`이 함께 있습니다.
 - sysroot를 가져오고 테스트할 **Haiku x86 머신**이 필요합니다.
-- **시간:** -24의 증분 빌드는 17초가 걸렸습니다. 클린 빌드는 여러 시간이
+- **시간:** -24의 증분 빌드는 17초가 걸렸습니다. `content/shell`의 파일
+  하나만 바꾼 증분 빌드는 약 15초입니다. -29의 메모리 압박 변경(mojom 하나와
+  `render_process_host_impl.h`)은 CPU 6개에서 `-j8`로 1944단계를 22분에
+  다시 빌드했습니다. 가장 큰 `content/browser` 파일 넷은 메모리가 모자라 gcc가
+  죽었고, `-j3`으로 다시 돌린 두 번째 실행이 52초에 마쳤습니다. 클린 빌드는 여러 시간이
   걸리지만, 처음부터 끝까지 걸린 시간은 기록되어 있지 않습니다(미검증).
   `content_shell`은 약 275 MB(ELF32 i386)입니다.
 
@@ -108,7 +112,7 @@ for p in gn-all target-guards os-detection os-asserts third-party-os \
          haiku-platform fd0-workaround compile-fixes libevent datapipe-size \
          sandbox hid-haiku extensions shell-chrome video msvdx \
          shell-external-protocol shell-load-first shell-ua-switch \
-         recaptcha-time shell-downloads; do
+         recaptcha-time shell-downloads memory-pressure; do
 	python3 $P/port-$p.py $S
 done
 ```
@@ -176,6 +180,20 @@ pkgman install -y ../rchromium_x86-<new>.hpkg
 - 패키지 문제를 고치려고 `pkgman full-sync`나 `pkgman update`를 실행하지
   마십시오. 둘 다 시스템 전체를 업그레이드합니다.
 
+런처 스크립트나 다시 빌드한 바이너리만 바꿀 때는 빌드도 Haiku 머신도 필요
+없습니다. renkuos-rchromium-arm64의 `packaging/replace-in-hpkg.sh`가 배포된
+패키지를 풀고, 파일을 기존 파일 위에 덮어쓰고(런처의 아이콘과 시그니처 속성이
+유지됨), 리비전을 정하고, 이전 패키지의 압축 방식으로 다시 만듭니다. -29는
+이렇게 -28에서 만들었습니다(바이너리 `"apps/RChromium/R Chromium=<strip-x86으로
+strip한 content_shell>"`, 런처, `memory-watch.sh`,
+`documentation/packages/rchromium_x86/` 아래 README 넷; arm64 Haiku 빌드
+컨테이너 안에서 13초). Linux용 `package` 도구는 자기 빌드 트리의 속성 에뮬레이션
+안에서만 속성을 지키므로 그 컨테이너에서 돌리고, `HAIKU_ATTRIBUTES_DIR`를 그
+도구의 `libroot_build.so`가 가리키는 `attributes` 디렉터리(`strings`로 확인)로
+설정해 오래된 속성 항목이 새 파일에 죽은 파일의 아이콘을 붙이지 않게 합니다.
+결과의 `package list -a`는 -28과 버전, 바뀐 파일의 크기만 달라야 합니다.
+스크립트는 쓰는 파일을 모두 755로 만드니 문서는 644로 두십시오.
+
 릴리스 배포는 메인테이너가 합니다.
 
 ## 6. 실제 하드웨어에서 테스트
@@ -206,74 +224,108 @@ Z520, 2 GB). R Chromium 검증에는 QEMU를 쓰지 않습니다.
 
 ## 메모리 압박과 페이지 내려놓기(discard)
 
-Chrome은 메모리가 부족해지면 한동안 보지 않은 탭을 내려놓습니다. R Chromium
-114(이 포트)는 이렇게 할 수 없고, 어떤 스위치로도 바뀌지 않습니다(arm64와
-x86_64의 154 포트는 이제 할 수 있습니다. 아래 참고).
+Chrome은 메모리가 부족해지면 한동안 보지 않은 탭을 내려놓습니다. Haiku의
+Chromium 114에는 그 부품이 하나도 없었습니다. `CreateMemoryPressureMonitor()`는
+Haiku에서 감시기를 만들지 않았고,
+`SystemMemoryPressureEvaluator::CreateDefaultSystemEvaluator()`에는 Haiku 경우가
+없었고, 렌더러에 수준을 알리는 경로는 Android 전용이었고, content_shell에는 탭
+관리자가 없으며(`chrome://discards`와 이를 조정하는 Chrome 기능은 작동할 대상이
+없음), 114에는 제자리 `WebContents::Discard()`가 없습니다. 이제 포트가 모두
+갖추었습니다. 154 포트(renkuos-rchromium-arm64, "Memory pressure and
+discarding")를 따랐고 스위치도 같아서 런처 하나로 둘 다 씁니다.
 
-- **메모리 압박 감시기가 없습니다.** `content/browser/browser_main_loop.cc`의
-  `CreateMemoryPressureMonitor()`는 Apple, Windows, Fuchsia, Linux,
-  ChromeOS(154에서는 Android도)에서만 `MultiSourceMemoryPressureMonitor`를
-  만들고 Haiku에서는 null을 돌려줍니다.
-  `SystemMemoryPressureEvaluator::CreateDefaultSystemEvaluator()`에도 Haiku
-  경우가 없습니다. 그래서 `MemoryPressureListener`는 아무 신호도 받지 못하고,
-  렌더러는 메모리가 부족해도 캐시를 비우거나 V8 GC를 앞당기지 않습니다.
-- **탭 관리자가 없습니다.** 브라우저가 content_shell이라
-  `chrome/browser/resource_coordinator`와 `performance_manager`가 빌드되지
-  않습니다. 그걸 조정하는 Chrome 기능 플래그나 `chrome://discards`는 작동할
-  대상이 없습니다. 셸의 `chrome.tabs`는 `discarded: false,
-  autoDiscardable: true`만 알려 주고 `tabs.discard`는 없습니다.
-- **기본 동작이 없습니다.** 114에는 `WebContents::Discard()`가 없고
-  `SetWasDiscarded()`만 있습니다(154에는 `features::kWebContentsDiscard` 뒤에
-  `Discard()`가 있습니다).
-- **바깥에서도 방법이 없습니다.** 원격 디버깅 포트 없이는(런처는 열지
-  않습니다) 스크립트가 브라우저에 닿을 수 없습니다. 렌더러 팀을 죽이는 것은
-  창과 대응하지 않고(저메모리 모드에서는 렌더러 둘이 모든 페이지를 맡습니다),
-  content_shell은 렌더러가 죽은 페이지를 다시 불러오지 않습니다.
+**포트가 더하는 것** (`chromium114_port/port/port-memory-pressure.py`,
+`chromium114_port/files/components/memory_pressure/`, 셸 델리게이트, ozone 창):
 
-그래서 런처는 경고만 합니다(`packaging/memory-watch.sh`, README "Low-memory
-warning"). VAIO P(x86, 저메모리 모드)에서 한 페이지가 `window.open`으로 연 세
-창(Wikipedia, Hacker News, BBC News)으로 쟀을 때 사용 메모리가 229 MB와
-261 MB 늘었고, 감시 프로세스는 648 KB를 쓰며, 경고는 한 번만 떴고(시험용
-기준 1700 MB) 감시는 브라우저와 함께 끝났습니다.
-
-154 포트(renkuos-rchromium-arm64, arm64 -35와 x86_64 -26)에는 이제 Haiku 메모리
-압박 평가기가 있고, 수준을 렌더러에 전달하며, CRITICAL에서 가장 오래 쓰지 않은
-뒤 창을 내려놓습니다. 패치는 그쪽 BUILDING.md의 "Memory pressure and
-discarding"에 있습니다. 114는 바꾸지 않았습니다. 154 패치 말고도 필요한 것:
-
-1. **평가기** (154와 같은
-   `components/memory_pressure/system_memory_pressure_evaluator_haiku.{h,cc}`,
-   114의 `base::MemoryPressureListener::MemoryPressureLevel` 표기로).
-   114는 Haiku용 `base::GetSystemMemoryInfo()`를 선언만 하고 정의하지
-   않으므로 `get_system_info()`를 직접 읽습니다. 그리고
-   `CreateDefaultSystemEvaluator()`와 `CreateMemoryPressureMonitor()`의
-   `#if`에 `BUILDFLAG(IS_HAIKU)`.
-2. **렌더러로 전달.** 114에서는 세 곳에서 Android 전용입니다.
-   `content/common/child_process.mojom`의 `ChildProcess.OnMemoryPressure`,
-   `content/child/child_thread_impl.cc`의 처리기,
-   `render_process_host_impl.h`의 선언과 함께
-   `RenderProcessHostImpl::NotifyMemoryPressureToRenderer()`, 그리고 그것을
-   부를 `RenderProcessHostImpl`의 리스너. 없으면 브라우저 프로세스만
-   듣습니다(저메모리 모드에서는 네트워크 서비스 포함).
-3. **154 패치가 만난 커널 버그.** CRITICAL에서 브라우저는 discardable 공유
-   메모리를 `madvise(MADV_FREE)`로 비운 뒤 해제하는데, Haiku의
-   `discard_area_range()`가 공유 매핑의 캐시를 잠근 채 두어 `munmap()`이
-   커널 패닉("_mutex_lock(): double lock")을 일으킵니다. 154 저장소의
-   `port-memory-pressure.py`처럼 `base/memory/discardable_shared_memory.cc`에서
-   Haiku일 때 그 `madvise()`를 빼야 합니다.
-4. **discarder.** 114에는 제자리 `Discard()`가 없습니다. 같은
-   `BrowserContext`로 새 `WebContents`를 만들어
+1. **Haiku 평가기**,
+   `components/memory_pressure/system_memory_pressure_evaluator_haiku.{h,cc}`.
+   154의 것을 114의 `base::MemoryPressureListener::MemoryPressureLevel` 표기로
+   옮겼습니다. 5초마다 `get_system_info()`를 직접 읽습니다(114는 Haiku용
+   `base::GetSystemMemoryInfo()`를 선언만 하고 정의하지 않음). 여유 메모리는
+   `(max_pages - used_pages) * B_PAGE_SIZE`, 곧 `sysinfo -mem`이 보여 주는
+   값입니다. RAM의 한 비율 아래면 MODERATE, 다른 비율 아래면 CRITICAL에 투표하며,
+   새 수준은 곧바로, 계속되는 MODERATE는 10초마다, CRITICAL은 5초마다
+   알립니다. `--rch-memory-pressure=<moderate>,<critical>`(퍼센트, 기본
+   `25,12`: VAIO P의 2037 MB 중 509 MB와 244 MB; `off`면 끔). 스크립트가 이를
+   컴포넌트의 `BUILD.gn`에 넣고, `CreateDefaultSystemEvaluator()`가 돌려주게
+   하고, `CreateMemoryPressureMonitor()`에 `BUILDFLAG(IS_HAIKU)`를 더합니다.
+2. **수준이 렌더러까지 갑니다.** 114에서는 네 곳이 Android 전용이었고 모두
+   Haiku에도 열었습니다. `content/common/child_process.mojom`의
+   `ChildProcess.OnMemoryPressure`(`[EnableIf=is_android]`를
+   `content/common/BUILD.gn`이 Android와 Haiku에 켜는
+   `memory_pressure_to_child` 기능으로 바꿈), `content/child/child_thread_impl.{h,cc}`의
+   처리기, 선언과 함께 `RenderProcessHostImpl::NotifyMemoryPressureToRenderer()`.
+   Haiku에서는 `render_process_host_impl.cc`의 `MemoryPressureListener`가 모든
+   수준을 살아 있는 모든 렌더러에 보내고, 렌더러의 리스너가 Blink 캐시를 비우고
+   V8 가비지를 모읍니다. `RenderThreadImpl`의 Android 재정의(사용자 수준 신호)는
+   Android에만 둡니다. `--single-process`에서는 브라우저 리스너가 이미 들었으므로
+   자식 쪽은 아무것도 하지 않습니다.
+3. **공유 메모리에 `madvise()`를 하지 않습니다.** CRITICAL에서 브라우저는
+   discardable 공유 메모리를 `madvise(MADV_FREE)`로 비우고 나중에 해제하는데,
+   Haiku의 `discard_area_range()`가 공유 매핑의 캐시를 잠근 채 두어 `munmap()`이
+   커널 패닉("_mutex_lock(): double lock")을 일으킵니다(arm64의 154 포트에서
+   발견). 스크립트는 Haiku에서 `DiscardableSharedMemory::Purge()`와
+   `ReleaseMemoryIfPossible()`(뒤의 것은 기본으로 꺼진
+   `ReleaseDiscardableFreeListPages` 뒤에 있음) 둘 다의 `madvise()`를 뺍니다.
+   빌드 뒤 `obj/base/base/discardable_shared_memory.o`에 `nm`을 돌려 `madvise`가
+   나오지 않아야 합니다.
+4. **셸의 discarder** (`shell_platform_delegate_aura.cc`의 `ShellDiscarder`).
+   CRITICAL에서 가장 오래 뒤에 있던 창을 내려놓습니다. 활성 창, 소리를 내거나
+   캡처 중이거나 아직 불러오는 창, http(s)가 아닌 페이지는 제외하고,
+   `--rch-discard=<분>`(기본 5; `off`면 끔) 이상 쓰지 않은 창만, 30초에 하나까지.
+   114에는 제자리 `Discard()`가 없으므로 같은 `BrowserContext`로 숨긴 채 렌더러
+   없이 새 `WebContents`를 만들어
    `CopyStateFrom(&old->GetController(), /*needs_reload=*/true)`,
-   `SetWasDiscarded(true)` 한 뒤 `Shell`에 바꿔 끼웁니다. `Shell`이
-   `web_contents_`를 소유하고 창을 거기에 묶으므로
-   `Shell::ReplaceWebContents()`가 필요하고, 여기의
-   `shell_platform_delegate_aura.cc`도 따라가야 합니다(`ToolbarWidgets()`
-   맵과 확장 훅이 `WebContents*`를 키로 씀). x86 ozone 창이 활성화를 알려야
-   셸이 마지막으로 쓴 창을 알고, 내려놓은 창이 활성화될 때
-   `LoadIfNecessary()`를 부를 수 있습니다(다른 창 뒤의 Haiku 창은 Aura에 계속
-   VISIBLE이라 `WasShown()`이 오지 않습니다). 방문 기록은 남고 입력 내용과
-   스크롤 위치는 사라집니다.
-5. 페이지를 내려놓을 때의 **알림**(154는 `notify`와 창 제목을 씁니다).
+   `SetWasDiscarded(true)` 하고, `ToolbarWidgets()` 항목을 옮긴 뒤
+   `Shell::ReplaceWebContents()`(스크립트가 추가: 델리게이트,
+   `WebContentsObserver`, 확장 훅, 창)로 바꿔 끼웁니다. 옛 `WebContents`는
+   페이지의 프레임과 함께 없어지고, 맡은 페이지가 없어진 렌더러는 끝납니다.
+   교체본은 창이 활성화될 때까지 **창에 넣지 않습니다.** aura 창을 보이기만 해도
+   `WebContentsViewAura`가 VISIBLE로 알리고 내비게이션 컨트롤러가 곧바로 다시
+   불러오기 때문입니다(첫 시험 빌드가 바로 그래서 모든 페이지를 내려놓자마자
+   다시 불러왔습니다).
+5. **BWindow의 활성화.** 여기서는 Aura가 활성화를 추적하지 않고, 다른 창 뒤의
+   Haiku 창은 Aura에 계속 VISIBLE이므로 `BrowserNativeWindow::WindowActivated()`
+   (`haiku_beapi_views.cc`)가 셸이 `ui::SetWindowActivationCallback()`
+   (`haiku_browser_chrome.h`)으로 정한 콜백을 부릅니다(툴바 유무와 상관없음).
+   discarder는 이것으로 마지막 활성 시각을 따로 기록하며, 새 창은 Haiku가 그렇다고
+   알려야 활성으로 칩니다. 내려놓은 창이 활성화되면 교체본을 창에 넣고
+   (`SetContents()`, 그 안의 `WasShown()`이 불러옴) 제목을 되돌립니다.
+6. **사용자에게 알립니다.** 창 제목에 " (unloaded to free memory)"가 다시
+   불러올 때까지 붙고, `notify` 알림("A page was unloaded to free memory", 메시지
+   ID `rchromium-discard`)이 런처 아이콘과 함께 페이지를 알려 줍니다. 로그에는
+   `[RCH] memory is critical; discarded <url> (inactive N s)`,
+   `[RCH] reloading discarded <url>`, 내려놓을 창이 없으면 1분에 한 번
+   `[RCH] memory is critical; no window to discard (<창별 이유>)`가 남습니다.
+
+런처는 `launcher.conf`에서 `--rch-memory-pressure`와 `--rch-discard`를 넘깁니다
+(`memory_pressure=25,12`, `discard_after_min=5`; README "Low memory"). 설치한
+웹 앱의 런처는 둘 다 넘기지 않아 기본값을 씁니다. Chrome처럼 방문 기록은 남고
+입력 내용과 스크롤 위치는 사라집니다. 메모리 부족 경고
+(`packaging/memory-watch.sh`)는 그대로 둡니다. Chromium은 페이지를 내려놓기
+전까지 사용자에게 아무것도 알리지 않기 때문입니다.
+
+**VAIO P에서 시험** (x86, Atom Z520, 2 GB, 저메모리 모드, 설치된 패키지 옆
+시험 디렉터리에서 별도 프로필로). `--rch-memory-pressure=99,98`(처음부터
+CRITICAL)과 `--rch-discard=1`로, 로컬 페이지 하나가 `window.open`으로 연 세
+창(Hacker News, BBC News; 연 페이지는 이어서 Wikipedia로 이동):
+
+- 평가기가 기준을 기록하고 첫 확인에서 0 -> 2가 되었습니다. 세 창이 하나씩,
+  각각 60, 87, 91초 비활성 상태에서 30초 이상 간격으로 내려놓아졌습니다(BBC는
+  한 번 아직 불러오는 중이라 건너뜀). 제목은 모두 "... (unloaded to free
+  memory)"였고, 스스로 다시 불러온 페이지는 없었습니다.
+- 사용 메모리(`sysinfo -mem`): 브라우저 전 417 MB, 세 페이지에서 730 MB, 셋 다
+  내려놓은 뒤 529 MB(-201 MB). R Chromium 팀은 셋 288 MB에서 둘 139 MB가 되었고,
+  페이지를 맡았던 렌더러(159 MB)가 끝났습니다.
+- 창 활성화(화면 보호기가 화면을 차지하고 있어 app_server가 보내는
+  B_WINDOW_ACTIVATED 메시지를 `hey <team> _ACT Window 1 with
+  active=bool(true)`로 보냄)는 Hacker News를 새 렌더러로 다시 불러오고 제목을
+  되돌렸습니다. 비활성으로 돌리자 64초 뒤 다시 내려놓았습니다.
+- 두 번에 걸친 약 15분의 CRITICAL 동안 커널 패닉은 없었습니다.
+- 기본값은 "moderate below 509 MB, critical below 244 MB of 2037 MB"와
+  "inactive for 5 min"을 기록했고, 둘 다 `off`, 그리고 `30,15` / `10`도 런처를
+  거쳐 그대로 전달되었습니다.
+- 알림 자체는 볼 수 없었습니다(화면 보호기가 떠 있었음).
 
 ## 디스크 사용량
 

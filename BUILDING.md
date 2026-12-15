@@ -44,7 +44,12 @@ this guide could not be checked against a script in this repository, it says
   filesystem, not a macOS bind mount: Haiku's tree has both `Screenshot/` and
   `screenshot/`.
 - **A Haiku x86 machine** to take the sysroot from and to test on.
-- **Time:** the incremental rebuild for -24 took 17 seconds. A clean build
+- **Time:** the incremental rebuild for -24 took 17 seconds; one that only
+  touches a file in `content/shell` takes about 15. The memory pressure
+  change for -29 (a mojom and `render_process_host_impl.h`) rebuilt 1944
+  steps in 22 minutes at `-j8` on 6 CPUs; gcc was killed for want of memory
+  on four of the largest `content/browser` files, which a second run at
+  `-j3` finished in 52 s. A clean build
   takes many hours. Its length was not recorded end to end (unverified).
   `content_shell` comes out at about 275 MB (ELF32 i386).
 
@@ -112,7 +117,7 @@ for p in gn-all target-guards os-detection os-asserts third-party-os \
          haiku-platform fd0-workaround compile-fixes libevent datapipe-size \
          sandbox hid-haiku extensions shell-chrome video msvdx \
          shell-external-protocol shell-load-first shell-ua-switch \
-         recaptcha-time shell-downloads; do
+         recaptcha-time shell-downloads memory-pressure; do
 	python3 $P/port-$p.py $S
 done
 ```
@@ -193,6 +198,18 @@ PACKAGE_TOOL=<package> sh replace-in-hpkg.sh \
 Check the result with `package list -a`: `rchromium.sh` must still carry
 `BEOS:ICON`, `BEOS:TYPE` and `BEOS:APP_SIG`.
 
+A rebuilt binary goes in the same way:
+`"apps/RChromium/R Chromium=<content_shell stripped with strip-x86>"`
+(`content_shell` in the package is a link to it). -29 was made like this from
+-28, with the binary, the launcher, `memory-watch.sh` and the four READMEs
+under `documentation/packages/rchromium_x86/`, in 13 s inside the arm64 Haiku
+build container. Set `HAIKU_ATTRIBUTES_DIR` to the `attributes` directory of
+the build tree the Linux `package` tool's `libroot_build.so` names (`strings`
+shows it), so stale attribute entries cannot attach a dead file's icon to a
+new one; `package list -a` of the result then differs from -28's only in the
+version and the sizes of the replaced files. The script makes every file it
+writes mode 755; give documentation 644.
+
 - **Compression.** `package create` defaults to level 9. On the 1.33 GHz
   Atom that ran for more than two hours without finishing. `-0` took one
   minute, but the package is 233 MB instead of 92 MB. The recorded -26
@@ -234,81 +251,123 @@ Sony VAIO P, Atom Z520, 2 GB). QEMU is not used to verify R Chromium.
 ## Memory pressure and discarding
 
 Chrome unloads ("discards") tabs that have not been looked at for a while
-when the system runs short of memory. R Chromium 114 (this port) cannot do
-that, and no switch changes it (the 154 port for arm64 and x86_64 now can;
-see below):
+when the system runs short of memory. Chromium 114 on Haiku had none of the
+pieces: `CreateMemoryPressureMonitor()` made no monitor on Haiku,
+`SystemMemoryPressureEvaluator::CreateDefaultSystemEvaluator()` had no Haiku
+case, the path that tells renderers the level was Android-only, content_shell
+has no tab manager (`chrome://discards` and the Chrome features that tune
+discarding have nothing to act on), and 114 has no in-place
+`WebContents::Discard()`. The port now has all of it, mirroring the 154 port
+(renkuos-rchromium-arm64, "Memory pressure and discarding") with the same
+switches, so one launcher serves both.
 
-- **No memory pressure monitor.** `CreateMemoryPressureMonitor()` in
-  `content/browser/browser_main_loop.cc` makes a
-  `MultiSourceMemoryPressureMonitor` only on Apple, Windows, Fuchsia, Linux,
-  ChromeOS (and Android in 154); on Haiku it returns null.
-  `SystemMemoryPressureEvaluator::CreateDefaultSystemEvaluator()` has no Haiku
-  case either. So `base::MemoryPressureMonitor::Get()` is null and no
-  `MemoryPressureListener` ever hears a level: renderers never purge their
-  caches or collect V8 garbage early because memory is low.
-- **No tab manager.** The browser is content_shell. Discarding lives in
-  `chrome/browser/resource_coordinator` and `performance_manager`, which are
-  not built, so the Chrome features that tune it, and `chrome://discards`,
-  have nothing to act on. The shell's `chrome.tabs` reports
-  `discarded: false, autoDiscardable: true` and has no `tabs.discard`.
-- **No primitive.** 114 has no `WebContents::Discard()`, only
-  `SetWasDiscarded()` (154 has `Discard()`, behind
-  `features::kWebContentsDiscard`).
-- **Nothing from outside.** Without a remote debugging port (which the
-  launcher does not open) a script cannot reach the browser. Killing
-  renderer teams does not map to windows: in low-memory mode two renderers
-  serve all pages, and content_shell does not reload a page whose renderer
-  died.
+**What the port adds** (`chromium114_port/port/port-memory-pressure.py`,
+`chromium114_port/files/components/memory_pressure/`, the shell delegate and
+the ozone window):
 
-So the launcher only warns (`packaging/memory-watch.sh`, README "Low-memory
-warning"). Measured on the VAIO P (x86, low-memory mode, three windows:
-Wikipedia, Hacker News, BBC News opened from one page with `window.open`):
-used memory grew by 229 and 261 MB, the watcher itself takes 648 KB, the
-warning fired once (a test limit of 1700 MB) and the watcher ended with the
-browser.
-
-The 154 port (renkuos-rchromium-arm64, arm64 -35 and x86_64 -26) now has a
-Haiku memory pressure evaluator, forwards the level to its renderers and
-discards the background window unused for the longest on CRITICAL; its
-BUILDING.md, "Memory pressure and discarding", describes the patch. 114 was
-not changed. What it would need, beyond the 154 patch:
-
-1. **The evaluator** (`components/memory_pressure/system_memory_pressure_evaluator_haiku.{h,cc}`
-   as in 154, with 114's `base::MemoryPressureListener::MemoryPressureLevel`
-   spelling). It can read `get_system_info()` directly: 114 declares
-   `base::GetSystemMemoryInfo()` for Haiku but does not define it. Then
-   `BUILDFLAG(IS_HAIKU)` in `CreateDefaultSystemEvaluator()` and in the `#if`
-   in `CreateMemoryPressureMonitor()`.
-2. **Forwarding to renderers.** In 114 that is Android-only in three places:
-   `ChildProcess.OnMemoryPressure` in `content/common/child_process.mojom`,
-   its handler in `content/child/child_thread_impl.cc`, and
-   `RenderProcessHostImpl::NotifyMemoryPressureToRenderer()` with its
-   declaration in `render_process_host_impl.h`, plus a listener in
-   `RenderProcessHostImpl` to call it. Without this only the browser process
-   hears the level (in low-memory mode that includes the network service).
-3. **The kernel bug the 154 patch ran into.** On CRITICAL the browser
-   purges discardable shared memory with `madvise(MADV_FREE)` and unmaps it
-   afterwards; Haiku's `discard_area_range()` leaves a shared mapping's cache
-   locked, and the `munmap()` panics the kernel ("_mutex_lock(): double
-   lock"). Skip that `madvise()` on Haiku in
-   `base/memory/discardable_shared_memory.cc`, as
-   `port-memory-pressure.py` in the 154 repository does.
-4. **A discarder.** 114 has no in-place `Discard()`. Create a new
-   `WebContents` for the same `BrowserContext`,
+1. **A Haiku evaluator,**
+   `components/memory_pressure/system_memory_pressure_evaluator_haiku.{h,cc}`,
+   the 154 one in 114's `base::MemoryPressureListener::MemoryPressureLevel`
+   spelling. Every 5 s it reads `get_system_info()` directly (114 declares
+   `base::GetSystemMemoryInfo()` for Haiku but does not define it): free is
+   `(max_pages - used_pages) * B_PAGE_SIZE`, what `sysinfo -mem` prints. It
+   votes MODERATE below one share of RAM and CRITICAL below another; a new
+   level is announced at once, a lasting MODERATE again every 10 s, CRITICAL
+   every 5 s. `--rch-memory-pressure=<moderate>,<critical>` (percent,
+   default `25,12`: 509 and 244 MB of the VAIO P's 2037 MB; `off` turns it
+   off). The script adds it to the component's `BUILD.gn`, returns it from
+   `CreateDefaultSystemEvaluator()` and adds `BUILDFLAG(IS_HAIKU)` to
+   `CreateMemoryPressureMonitor()`.
+2. **The level reaches the renderers.** In 114 this is Android-only in four
+   places, all opened for Haiku: `ChildProcess.OnMemoryPressure` in
+   `content/common/child_process.mojom` (its `[EnableIf=is_android]` becomes
+   a `memory_pressure_to_child` feature that `content/common/BUILD.gn` sets
+   for Android and Haiku), the handler in `content/child/child_thread_impl.{h,cc}`
+   and `RenderProcessHostImpl::NotifyMemoryPressureToRenderer()` with its
+   declaration. On Haiku a `MemoryPressureListener` in
+   `render_process_host_impl.cc` sends every level to every live renderer,
+   whose own listeners then purge Blink's caches and collect V8 garbage.
+   `RenderThreadImpl`'s Android override (a user-level signal) stays
+   Android's. In `--single-process` the child side does nothing, since the
+   browser's listeners have already heard it.
+3. **No `madvise()` on shared memory.** On CRITICAL the browser purges its
+   discardable shared memory (`madvise(MADV_FREE)`) and later unmaps it, and
+   Haiku's `discard_area_range()` leaves a shared mapping's cache locked, so
+   the `munmap()` panics the kernel ("_mutex_lock(): double lock"; found with
+   the 154 port on arm64). The script skips the `madvise()` on Haiku in both
+   `DiscardableSharedMemory::Purge()` and `ReleaseMemoryIfPossible()` (the
+   second is behind `ReleaseDiscardableFreeListPages`, off by default). After
+   the build, `nm` on `obj/base/base/discardable_shared_memory.o` must not
+   list `madvise`.
+4. **A discarder in the shell** (`ShellDiscarder` in
+   `shell_platform_delegate_aura.cc`). On CRITICAL it unloads the window that
+   has been in the background for the longest: never the active one, one
+   playing sound, being captured, still loading or not an http(s) page; only
+   windows inactive for `--rch-discard=<minutes>` (default 5; `off` turns it
+   off); at most one every 30 s. 114 has no in-place `Discard()`, so it makes
+   a new `WebContents` for the same `BrowserContext` (hidden, no renderer),
    `CopyStateFrom(&old->GetController(), /*needs_reload=*/true)`,
-   `SetWasDiscarded(true)`, and swap it into the `Shell`, which owns
-   `web_contents_` and binds its window to it: a `Shell::ReplaceWebContents()`
-   that `shell_platform_delegate_aura.cc` here must follow (its
-   `ToolbarWidgets()` map and the extension hooks are keyed by
-   `WebContents*`). The x86 ozone window must report activation, so the
-   shell can track which window was used last and call `LoadIfNecessary()`
-   when a discarded one is activated (a Haiku window behind others stays
-   VISIBLE to Aura, so `WasShown()` never comes). History survives; form
-   contents and scroll position do not.
-5. **A notification** when a page is discarded (154 uses `notify` and the
-   window title).
+   `SetWasDiscarded(true)`, moves the `ToolbarWidgets()` entry to it and swaps
+   it in with `Shell::ReplaceWebContents()` (added by the script: delegate,
+   `WebContentsObserver`, the extension hooks, the window). The old
+   `WebContents` is destroyed, and with it the page's frames; a renderer left
+   with no page exits. The replacement stays **out of the window** until the
+   window is activated: even showing its aura window makes
+   `WebContentsViewAura` report it VISIBLE, and the navigation controller then
+   reloads at once (the first test build did exactly that, unloading and
+   reloading every page).
+5. **Activation from the BWindow.** Aura does not track activation here, and
+   a Haiku window behind others stays VISIBLE to it, so
+   `BrowserNativeWindow::WindowActivated()` (`haiku_beapi_views.cc`) runs a
+   callback the shell sets with `ui::SetWindowActivationCallback()`
+   (`haiku_browser_chrome.h`), with or without a toolbar. The discarder keeps
+   its own last-active times from it; a new window counts as active only once
+   Haiku says so. When an unloaded window is activated, the discarder puts
+   the replacement into the window (`SetContents()`, whose `WasShown()`
+   loads it) and the title comes back.
+6. **The user is told.** The window title gets " (unloaded to free memory)"
+   until it reloads, and a `notify` notification ("A page was unloaded to
+   free memory", message ID `rchromium-discard`) names the page, with the
+   launcher's icon. The log says `[RCH] memory is critical; discarded <url>
+   (inactive N s)`, `[RCH] reloading discarded <url>`, and once a minute while
+   nothing can go, `[RCH] memory is critical; no window to discard (<why, per
+   window>)`.
+
+The launcher passes `--rch-memory-pressure` and `--rch-discard` from
+`launcher.conf` (`memory_pressure=25,12`, `discard_after_min=5`; README,
+"Low memory"). An installed web app's own launcher passes neither and gets
+the defaults. History survives a discard; form contents and the scroll
+position do not, as in Chrome. The low-memory warning
+(`packaging/memory-watch.sh`) stays: Chromium tells the user nothing until it
+unloads a page.
+
+**Tested on the VAIO P** (x86, Atom Z520, 2 GB, low-memory mode, from a test
+directory next to the installed package, with its own profile), with
+`--rch-memory-pressure=99,98` (CRITICAL from the start) and
+`--rch-discard=1`, three windows opened from one local page with
+`window.open` (Hacker News, BBC News; the opener then went to Wikipedia):
+
+- The evaluator logged its thresholds and went 0 -> 2 at the first check.
+  The three windows were unloaded one at a time, 60, 87 and 91 s inactive,
+  at least 30 s apart; once the BBC page was passed over as still loading.
+  Each title read "... (unloaded to free memory)", and no page loaded again
+  by itself.
+- Used memory (`sysinfo -mem`): 417 MB before the browser, 730 MB with the
+  three pages, 529 MB with all three unloaded (-201 MB). The R Chromium
+  teams went from 288 MB in three teams to 139 MB in two: the renderer that
+  had held the pages (159 MB) exited.
+- Activating a window (the B_WINDOW_ACTIVATED message app_server sends,
+  `hey <team> _ACT Window 1 with active=bool(true)`, because the screen
+  blanker held the screen) reloaded Hacker News in a new renderer, with its
+  title back; deactivated, it was unloaded again 64 s later.
+- No kernel panic in about 15 minutes of CRITICAL over two runs.
+- The defaults log "moderate below 509 MB, critical below 244 MB of 2037 MB"
+  and "inactive for 5 min"; `off` for both, and `30,15` / `10`, came through
+  the launcher as expected.
+- The notification itself could not be seen (the screen blanker was up).
 
 ## Disk use
+
 
 The launcher picks a cache limit from the free space on the profile's
 volume (`disk_cache_mb`, README "Disk use"). Chromium 114's content_shell

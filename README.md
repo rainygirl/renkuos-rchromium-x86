@@ -173,12 +173,32 @@ memory_warning_mb=400    # warn below 400 MB instead of 256
 `RCH_MEMORY_WARNING=0` and `RCH_MEMORY_WARNING_MB=<MB>` do the same for one
 launch. The watcher is `packaging/memory-watch.sh`.
 
-R Chromium 114 does not unload pages you have not looked at for a while
-when memory runs low, as Chrome does with its tabs: Chromium 114 on Haiku has
-no memory pressure monitor, and the content shell R Chromium is built on has
-no tab manager to act on one. No launcher switch turns that on. The 154 build
-for arm64 and x86_64 does it; what 114 would need is in BUILDING.md, "Memory
-pressure and discarding".
+## Low memory
+
+When free memory runs short, R Chromium frees memory by itself, as Chrome
+does:
+
+- Below 25 % of RAM free (about 510 MB of the VAIO P's 2 GB), the pages drop what
+  they can rebuild: cached images and fonts, JavaScript garbage.
+- Below 12 % free (about 245 MB on the VAIO P), it also unloads the window that
+  has been in the background for the longest, if that has been at least
+  5 minutes: the page is closed to free its memory, the window stays, its
+  title says "(unloaded to free memory)", and a notification names the
+  page. Switch to the window and the page loads again (form contents and the
+  scroll position are lost, as in Chrome). It never unloads the window you
+  are using, a page playing sound or one still loading, and it unloads at
+  most one window every 30 seconds.
+
+```
+memory_pressure=30,15    # in launcher.conf: percent of RAM free (default 25,12)
+memory_pressure=off      # no memory pressure handling at all
+discard_after_min=10     # unload only windows unused for 10 minutes (default 5)
+discard_after_min=off    # free caches, but never unload a window
+```
+
+`RCH_MEMORY_PRESSURE` and `RCH_DISCARD_AFTER_MIN` do the same for one launch.
+Installed web apps use the defaults. These are the same settings as the 154
+build for arm64 and x86_64.
 
 ## Disk use
 

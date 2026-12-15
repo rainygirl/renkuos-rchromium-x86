@@ -16,9 +16,10 @@
 # It is switched off with RCH_MEMORY_WARNING=0 or "memory_warning=off" in
 # ~/config/settings/rchromium/launcher.conf (the launcher reads both).
 #
-# This only warns. The Haiku port has no memory pressure monitor and
-# content_shell has no tab manager, so Chromium itself neither frees caches
-# nor discards pages when memory runs low (see BUILDING.md).
+# This only warns. Chromium itself frees caches when memory runs low and
+# unloads background windows when it runs very low (memory_pressure and
+# discard_after_min in launcher.conf; BUILDING.md, "Memory pressure and
+# discarding"), but it does not tell the user until it unloads a page.
 
 pid=$1 mb=$2 icon=$3
 interval=${RCH_MEMORY_WATCH_INTERVAL:-20}
