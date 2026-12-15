@@ -115,6 +115,26 @@ JavaScript 힙 한도가 139 MB가 됩니다. 자세한 내용은 영어 README�
 
 `~/config/settings/rchromium/launcher.conf`에 `low_memory=on`, `off`, `auto`
 (기본값) 중 하나를 쓰거나, 실행할 때 `RCH_LOW_MEMORY=1` / `0`을 설정합니다.
+직접 준 `--enable-features` / `--disable-features`는 런처의 목록과 합쳐지고,
+거기 적은 기능은 런처의 목록에서 빠집니다.
+
+## 저사양 모드
+
+Atom이거나 논리 CPU가 2개 이하이고 2 GHz보다 느린 기계(VAIO P: Atom Z520,
+1.33 GHz)에서는 런처가 CPU 시간을 아끼는 스위치 두 개를 더 붙입니다.
+`--disable-smooth-scrolling`(휠 한 칸이 애니메이션 없이 바로 이동)과
+`--force-prefers-reduced-motion`(페이지에 `prefers-reduced-motion: reduce`를
+알려, 많은 사이트가 CSS 애니메이션, 캐러셀, 패럴랙스를 끕니다). VAIO P에서
+reduced motion이면 꺼지는 애니메이션이 있는 시험 페이지가 초당 9.3프레임,
+CPU 179%(200% 중)에서 29.3프레임, 133%가 되었습니다. reduced motion을 묻지
+않는 페이지는 그대로입니다. 자세한 내용은 영어 README의 "Low-end mode"를
+보세요.
+
+`launcher.conf`에 `low_end=on`, `off`, `auto`(기본값)를 쓰거나 실행할 때
+`RCH_LOW_END=1` / `0`을 설정합니다. `single_process=on`(또는
+`RCH_SINGLE_PROCESS=1`)은 브라우저와 렌더러를 한 프로세스에서 돌립니다. 같은
+페이지에서 초당 9.1프레임이 11.1프레임이 되었지만, 한 페이지가 죽으면 모든
+창이 함께 닫히므로 기본값은 꺼짐입니다.
 
 ## 업데이트 알림
 

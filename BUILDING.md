@@ -235,7 +235,8 @@ Sony VAIO P, Atom Z520, 2 GB). QEMU is not used to verify R Chromium.
   first time it loaded.
 - Environment switches: `RCH_APP_NAME`, `RCH_NO_TOOLBAR`, `RCH_MSVDX=0`,
   `RCH_MSVDX_FIRMWARE`, `RCH_VP9=1`, `RCH_FD0_PROBE=1`,
-  `RCH_INSTALL_AFTER=<seconds>`. `scripts/sendkeys.cpp` types into a page
+  `RCH_INSTALL_AFTER=<seconds>`, `RCH_DRY_RUN=1` (the launcher prints the
+  switches it would pass and exits). `scripts/sendkeys.cpp` types into a page
   without a person at the keyboard.
 - `install.sh <dir-with-content_shell>` installs a build without packaging it.
   Its default directory is the old Chromium 87 build, so pass the directory.

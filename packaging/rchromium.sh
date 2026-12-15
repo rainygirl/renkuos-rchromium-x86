@@ -19,6 +19,8 @@ ulimit -n 8192 2>/dev/null
 # Settings: ~/config/settings/rchromium/launcher.conf, "key=value" lines,
 # overridden by the environment.
 #   low_memory=auto|on|off     RCH_LOW_MEMORY    (default auto)
+#   low_end=auto|on|off        RCH_LOW_END       (default auto)
+#   single_process=on|off      RCH_SINGLE_PROCESS     (default off)
 #   update_check=on|off        RCH_UPDATE_CHECK  (default on)
 #   memory_warning=on|off      RCH_MEMORY_WARNING     (default on)
 #   memory_warning_mb=<MB>     RCH_MEMORY_WARNING_MB  (default 256)
@@ -30,6 +32,8 @@ ulimit -n 8192 2>/dev/null
 #   disk_cache_mb=auto|off|<MB>
 #                              RCH_DISK_CACHE_MB      (default auto)
 low_memory=auto
+low_end=auto
+single_process=off
 update_check=on
 memory_warning=on
 memory_warning_mb=256
@@ -41,6 +45,8 @@ if [ -r "$conf" ]; then
 	while IFS='= 	' read -r key value _; do
 		case $key in
 		low_memory) low_memory=$value ;;
+		low_end) low_end=$value ;;
+		single_process) single_process=$value ;;
 		update_check) update_check=$value ;;
 		memory_warning) memory_warning=$value ;;
 		memory_warning_mb) memory_warning_mb=$value ;;
@@ -51,6 +57,8 @@ if [ -r "$conf" ]; then
 	done < "$conf"
 fi
 low_memory=${RCH_LOW_MEMORY:-$low_memory}
+low_end=${RCH_LOW_END:-$low_end}
+single_process=${RCH_SINGLE_PROCESS:-$single_process}
 update_check=${RCH_UPDATE_CHECK:-$update_check}
 memory_warning=${RCH_MEMORY_WARNING:-$memory_warning}
 memory_warning_mb=${RCH_MEMORY_WARNING_MB:-$memory_warning_mb}
@@ -97,26 +105,60 @@ off|0|no|false) low_memory=0 ;;
 	esac
 	;;
 esac
+# Chromium keeps only the last --enable-features and the last
+# --disable-features it is given, so the launcher collects its features here
+# and merges them with the command line's below instead of passing its own
+# lists, which a user's list would otherwise replace (or be replaced by).
+enable_features=
+disable_features=
 set -- --ozone-platform=haiku --disable-gpu --in-process-gpu \
 	--disable-gpu-compositing "$@"
 if [ "$low_memory" = 1 ]; then
 	set -- --enable-low-end-device-mode --disable-site-isolation-trials \
-		--renderer-process-limit=2 \
-		--enable-features=NetworkServiceInProcess2 \
-		--disable-features=SpareRendererForSitePerProcess,BackForwardCache \
-		"$@"
+		--renderer-process-limit=2 "$@"
+	enable_features=NetworkServiceInProcess2
+	disable_features=SpareRendererForSitePerProcess,BackForwardCache
 fi
 
-# The Atom Z520 is one real core (2-way HT, not two cores): separate
-# renderer/utility processes buy little genuine parallelism here and cost
-# real IPC/context-switch overhead on every message. RCH_SINGLE_PROCESS=1
-# runs everything in one process instead -- faster on this hardware for the
-# common one-site-at-a-time case, at the cost of crash isolation between
-# tabs (a renderer crash takes the whole browser down instead of just that
-# tab). Off by default to keep that isolation; set the env var to opt in.
-if [ "${RCH_SINGLE_PROCESS:-0}" = "1" ]; then
-	set -- --single-process "$@"
+# Low-end mode, on its own on an Atom, or on a machine with at most two
+# logical CPUs below 2 GHz (the VAIO P: an Atom Z520 at 1.33 GHz, one core
+# with Hyper-Threading). It saves CPU time, not memory (README.md, "Low-end
+# mode"): no smooth-scrolling animation (each wheel step jumps instead of
+# drawing a dozen frames), and pages are told the user prefers reduced motion
+# (prefers-reduced-motion: reduce), which many sites answer by switching off
+# their CSS animations, carousels and parallax effects.
+case $low_end in
+on|1|yes|true) low_end=1 ;;
+off|0|no|false) low_end=0 ;;
+*)
+	# "2 Intel Atom™ Z520, revision 106c2 running at 1333MHz"
+	cpu=$(sysinfo -cpu 2>/dev/null | head -n 1)
+	ncpu=${cpu%% *}
+	mhz=${cpu##*running at }
+	mhz=${mhz%%MHz*}
+	low_end=0
+	case $cpu in
+	*Atom*) low_end=1 ;;
+	*)
+		case $ncpu$mhz in
+		''|*[!0-9]*) ;;
+		*) [ "$ncpu" -le 2 ] && [ "$mhz" -lt 2000 ] && low_end=1 ;;
+		esac
+		;;
+	esac
+	;;
+esac
+if [ "$low_end" = 1 ]; then
+	set -- --disable-smooth-scrolling --force-prefers-reduced-motion "$@"
 fi
+
+# Everything in one process: on the Atom's one real core this measured 21%
+# more animation frames than separate browser and renderer processes (README.md,
+# "Low-end mode"), but a renderer crash then takes every window down with it,
+# so it stays off unless asked for.
+case $single_process in
+on|1|yes|true) set -- --single-process "$@" ;;
+esac
 # A notification when free memory falls below memory_warning_mb, from a
 # watcher that follows this process -- the browser, after the exec below --
 # and ends with it (see memory-watch.sh). Chromium itself tells nobody when it
@@ -167,4 +209,44 @@ case $discard_after_min in
 off|no|false) set -- --rch-discard=off "$@" ;;
 *) set -- --rch-discard="$discard_after_min" "$@" ;;
 esac
+
+# Merge the launcher's feature lists with the command line's. A feature the
+# command line names in either list is dropped from the launcher's lists, so
+# --enable-features=BackForwardCache does turn the back-forward cache on.
+without() { # without <comma list> <comma list of names to drop>
+	out=
+	old_ifs=$IFS
+	IFS=,
+	for f in $1; do
+		keep=1
+		for g in $2; do
+			[ "${f%%[:<]*}" = "${g%%[:<]*}" ] && keep=0
+		done
+		[ $keep = 1 ] && [ -n "$f" ] && out=${out:+$out,}$f
+	done
+	IFS=$old_ifs
+	echo "$out"
+}
+user_enable=
+user_disable=
+n=$#
+while [ "$n" -gt 0 ]; do
+	arg=$1
+	shift
+	n=$((n - 1))
+	case $arg in
+	--enable-features=*) user_enable=${user_enable:+$user_enable,}${arg#*=} ;;
+	--disable-features=*) user_disable=${user_disable:+$user_disable,}${arg#*=} ;;
+	*) set -- "$@" "$arg" ;;
+	esac
+done
+user_both=$user_enable,$user_disable
+enable_features=$(without "$enable_features" "$user_both")
+disable_features=$(without "$disable_features" "$user_both")
+enable_features=$enable_features${enable_features:+${user_enable:+,}}$user_enable
+disable_features=$disable_features${disable_features:+${user_disable:+,}}$user_disable
+[ -n "$disable_features" ] && set -- --disable-features="$disable_features" "$@"
+[ -n "$enable_features" ] && set -- --enable-features="$enable_features" "$@"
+# RCH_DRY_RUN=1 prints the switches, one a line, instead of starting.
+[ -n "$RCH_DRY_RUN" ] && { printf '%s\n' "$@"; exit 0; }
 exec "./R Chromium" --data-path="$profile" "$@"

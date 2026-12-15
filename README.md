@@ -138,8 +138,41 @@ low_memory=auto    # below 2.5 GB of RAM (the default)
 ```
 
 or set `RCH_LOW_MEMORY=1` / `RCH_LOW_MEMORY=0` for one launch. Flags given on
-the command line come after the launcher's and win; a `--disable-features` or
-`--enable-features` of your own replaces the launcher's list.
+the command line come after the launcher's and win. A `--disable-features` or
+`--enable-features` of your own is merged with the launcher's lists (Chromium
+itself would keep only the last one); a feature you name in either list is
+taken out of the launcher's, so `--enable-features=BackForwardCache` turns the
+back-forward cache back on.
+
+## Low-end mode
+
+On an Atom, or on a machine with at most two logical CPUs below 2 GHz (the
+VAIO P: Atom Z520, 1.33 GHz, one core with Hyper-Threading), the launcher
+also adds two switches that save CPU time:
+
+| switch | what it saves |
+| --- | --- |
+| `--disable-smooth-scrolling` | a wheel step or Page Down jumps instead of animating a dozen frames |
+| `--force-prefers-reduced-motion` | pages see `prefers-reduced-motion: reduce`; many sites then switch off CSS animations, carousels and parallax effects |
+
+Measured on the VAIO P (R Chromium 114, two logical CPUs, the departures
+screen saver running), on a test page with a canvas animation and 60
+CSS-animated boxes that are switched off under `prefers-reduced-motion`:
+without the mode 9.3 animation frames per second, a longest frame gap of
+1.2 s and 179% CPU (of 200%); with it 29.3 frames per second (the 30 Hz frame
+clock), 67 ms and 133%. A page that does not ask for reduced motion is not
+changed: a timer page ran at 30 frames per second and 38-40% CPU either way.
+
+The cost: animations that sites tie to reduced motion are gone, and scrolling
+jumps. To choose, put `low_end=on`, `low_end=off` or `low_end=auto` (the
+default) in `~/config/settings/rchromium/launcher.conf`, or set
+`RCH_LOW_END=1` / `RCH_LOW_END=0` for one launch. `--enable-smooth-scrolling`
+on the command line turns smooth scrolling back on alone.
+
+`single_process=on` (or `RCH_SINGLE_PROCESS=1`) runs the browser and the
+renderers in one process. On the same page without reduced motion that gave
+11.1 frames per second instead of 9.1, but a page that crashes then takes
+every window with it, so it is off by default.
 
 ## Update notice
 

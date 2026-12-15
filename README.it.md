@@ -125,6 +125,13 @@ Scrivete `low_memory=on`, `off` o `auto` (predefinito) in
 `~/config/settings/rchromium/launcher.conf`, oppure impostate
 `RCH_LOW_MEMORY=1` / `0` all'avvio.
 
+Su un Atom, o con al massimo due CPU logiche sotto i 2 GHz, il launcher
+aggiunge anche `--disable-smooth-scrolling` e `--force-prefers-reduced-motion`
+("Low-end mode" nel README inglese): sul VAIO P una pagina di prova con
+animazioni che rispettano `prefers-reduced-motion` passa da 9,3 a 29,3
+fotogrammi al secondo e dal 179% al 133% di CPU. `low_end=on`, `off` o `auto`
+(predefinito) in `launcher.conf`, oppure `RCH_LOW_END=1` / `0`.
+
 ## Avviso di aggiornamento
 
 All'avvio il launcher controlla in background, al massimo una volta al giorno,

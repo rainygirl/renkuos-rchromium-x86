@@ -209,7 +209,7 @@ Z520, 2 GB). R Chromium 검증에는 QEMU를 쓰지 않습니다.
   걸렸습니다.
 - 환경 변수 스위치: `RCH_APP_NAME`, `RCH_NO_TOOLBAR`, `RCH_MSVDX=0`,
   `RCH_MSVDX_FIRMWARE`, `RCH_VP9=1`, `RCH_FD0_PROBE=1`,
-  `RCH_INSTALL_AFTER=<초>`. `scripts/sendkeys.cpp`를 쓰면 사람이 키보드 앞에
+  `RCH_INSTALL_AFTER=<초>`, `RCH_DRY_RUN=1`(런처가 넘길 스위치만 출력하고 끝냄). `scripts/sendkeys.cpp`를 쓰면 사람이 키보드 앞에
   없어도 페이지에 입력할 수 있습니다.
 - `install.sh <content_shell이 있는 디렉터리>`로 패키징 없이 빌드를 설치할 수
   있습니다. 기본 디렉터리는 예전 Chromium 87 빌드를 가리키므로, 디렉터리를 꼭

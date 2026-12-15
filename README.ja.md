@@ -119,6 +119,13 @@ VAIO P で同じ 3 ページを開くと、システムの使用メモリの増�
 `~/config/settings/rchromium/launcher.conf` に `low_memory=on`・`off`・`auto`
 (既定) のどれかを書くか、起動時に `RCH_LOW_MEMORY=1` / `0` を設定します。
 
+Atom、または論理 CPU が 2 個以下で 2 GHz 未満のマシンでは、ランチャーが
+`--disable-smooth-scrolling` と `--force-prefers-reduced-motion` も付けます
+(英語版 README の "Low-end mode")。VAIO P では `prefers-reduced-motion` に従う
+アニメーションのある試験ページが毎秒 9.3 フレーム・CPU 179% から 29.3 フレーム・
+133% になりました。`launcher.conf` に `low_end=on`・`off`・`auto` (既定) を
+書くか、`RCH_LOW_END=1` / `0` を設定します。
+
 ## 更新のお知らせ
 
 起動すると、ランチャーがバックグラウンドで (1 日に 1 回まで) リポジトリに新しい
