@@ -33,6 +33,8 @@ class HaikuBrowserChromeClient {
   virtual void OnInstall() = 0;
   // An extension's toolbar button.
   virtual void OnExtensionAction(const std::string& extension_id) {}
+  // Command+N or Command+T: open a new browser window.
+  virtual void OnNewWindow() {}
 
  protected:
   ~HaikuBrowserChromeClient() = default;

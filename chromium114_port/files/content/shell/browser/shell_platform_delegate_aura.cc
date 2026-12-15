@@ -160,6 +160,12 @@ class HaikuChromeClient : public ui::HaikuBrowserChromeClient {
                                   base::Unretained(this), extension_id));
   }
 
+  void OnNewWindow() override {
+    ui_task_runner_->PostTask(
+        FROM_HERE, base::BindOnce(&HaikuChromeClient::RunNewWindow,
+                                  base::Unretained(this)));
+  }
+
  private:
   // On the UI thread: ask for the manifest again and install what comes back.
   void RunInstall() {
@@ -229,6 +235,16 @@ class HaikuChromeClient : public ui::HaikuBrowserChromeClient {
   void RunNavigate(const GURL& url) {
     if (shell_ != nullptr)
       shell_->LoadURL(url);
+  }
+
+  // A new window on content_shell's start page, in the same profile, so it
+  // shares cookies and sign-ins with this one.
+  void RunNewWindow() {
+    if (shell_ == nullptr || shell_->web_contents() == nullptr)
+      return;
+    Shell::CreateNewWindow(shell_->web_contents()->GetBrowserContext(),
+                           GURL("https://www.google.com/"), nullptr,
+                           gfx::Size());
   }
 
   raw_ptr<Shell> shell_;
