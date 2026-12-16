@@ -55,6 +55,58 @@
 sysroot tarball, `ninja.log`가 들어갑니다. 같은 구성을 쓰거나 스크립트의 경로를
 고치십시오.
 
+## 빌드 컨테이너
+
+2026-10-28 이후 기록된 114 빌드는 모두 오래 띄워 둔 컨테이너 `rch114`에서
+돌았습니다. `debian:bookworm`(arm64)을 `sleep infinity`로 띄우고 이름 붙은 볼륨
+`haikubuild`를 `/build`에 마운트한 것이 전부입니다. 작업은 모두 `docker exec`와
+`docker cp`로 했습니다. 만들 때 아무것도 적어 두지 않아서, 아래 내용은
+2026-12-16에 멈춰 있던 컨테이너를 읽어 정리한 것입니다.
+
+**컨테이너 자체에는 빌드 상태가 없습니다.** 설치한 패키지는 `port/build114.sh`의
+목록뿐입니다(전체 787개, `nodejs` 18.20.4, `gcc-i686-linux-gnu` 12.2.0,
+`ninja` 1.11.1). clang은 없었습니다. 쓰기 레이어의 나머지는 모두 임시 파일입니다.
+
+- 이 저장소와 똑같은 `port/port-*.py` 사본
+- `port/gngen.sh`가 쓰는 것과 똑같은 `args.gn` 백업
+- `/tmp`의 ninja 로그와 strip한 `content_shell` 시험 빌드 10개쯤
+- 종료된 R Telegram용 TDLib 빌드와 cmake 3.30.5 aarch64 tarball. 스크립트는 그
+  저장소의 히스토리에 있습니다.
+
+**빌드는 볼륨에 있습니다.** 2026-12-16 기준 내용(22 GB)은 다음과 같습니다.
+
+| `/build` 아래 경로 | 크기 | 만든 것 |
+| --- | --- | --- |
+| `chromium114/` (그중 `out/haiku-x86`가 3.1 GB) | 16 GB | 릴리스 tarball, 포트 스크립트, `install-files.sh`, `gngen.sh`, `build114.sh` |
+| `chromium-114.tar.xz`, `chromium-108.tar.xz` | 3.2 GB | 받은 그대로의 릴리스 tarball |
+| `buildtools/` | 1.9 GB | `build-x86-only.sh`용 Haiku buildtools 체크아웃 |
+| `generated.x86only/` | 834 MB | `crosstools/build-x86-only.sh`와 `install-sysroot.sh`(`i586-pc-haiku-gcc` 13.3.0과 sysroot) |
+| `haiku/` | 304 MB | `build-x86-only.sh`용 Haiku 소스 체크아웃 |
+| `generated.x86gcc2/` | 87 MB | 포기한 `x86_gcc2` 크로스 툴 시도. 참고용으로 남김 |
+| `xwrappers/` | 36 KB | `port/setup-wrappers.sh` |
+| `content_shell.stripped`, `rel26/`, `backup-*114/`, `cs114-*.log` | 0.7 GB | 릴리스 바이너리, 기능별 빌드의 백업과 로그 |
+
+볼륨은 `rch114`보다 앞선 2026-09-25에, 툴체인을 빌드한 컨테이너가
+만들었습니다(`crosstools/README.md`). 컨테이너를 지워도 볼륨은 지워지지
+않습니다.
+
+**컨테이너를 다시 만들 때**는 `chromium114_port/crosstools/Dockerfile`을
+씁니다. 같은 패키지 목록을 설치하고, `setup-wrappers.sh`가 따로 설치하지 않아도
+되도록 clang을 더합니다. 예전 컨테이너와 똑같이 맞추려면
+`--build-arg WITH_CLANG=0`으로 빌드하십시오. 그런 다음 기존 볼륨에 붙여
+띄웁니다.
+
+```sh
+docker build --platform linux/arm64 -t rchromium114-build chromium114_port/crosstools
+docker run -d --name rch114 -v haikubuild:/build -v "$PWD":/work rchromium114-build
+docker exec rch114 bash /work/chromium114_port/port/build114.sh
+```
+
+볼륨이 비어 있다면 먼저 그 안에서 아래 1-4단계를 진행하십시오.
+
+예전 컨테이너의 파일시스템은 로컬 이미지 `renku/rch114:2026-12-16`(6.2 GB,
+arm64)으로 스냅샷해 두었습니다. 이 스냅샷에 볼륨은 들어 있지 않습니다.
+
 ## 1. 크로스 툴체인과 sysroot
 
 ```sh

@@ -59,6 +59,60 @@ the compiler wrappers are in `/build/xwrappers`, and a bind mount at `/work`
 holds the scripts, the sysroot tarball and `ninja.log`. Either use the same
 layout or edit the paths in the scripts.
 
+## The build container
+
+The recorded 114 builds since 2026-10-28 ran in one long-lived container,
+`rch114`. It was a plain `debian:bookworm` (arm64) started with
+`sleep infinity`, plus a named volume `haikubuild` mounted at `/build`. All
+work went in through `docker exec` and `docker cp`. Nothing about it was
+written down when it was made. What follows was read off the stopped container
+on 2026-12-16.
+
+**The container itself holds no build state.** Its only package install was
+the list in `port/build114.sh` (787 packages in all, with `nodejs` 18.20.4,
+`gcc-i686-linux-gnu` 12.2.0 and `ninja` 1.11.1). It had no clang. Everything
+else in its writable layer was scratch:
+
+- copies of `port/port-*.py` scripts, identical to the ones in this repository;
+- `args.gn` backups, also identical to what `port/gngen.sh` writes;
+- ninja logs and about ten stripped `content_shell` test builds in `/tmp`;
+- a TDLib build for the ended R Telegram, with a cmake 3.30.5 aarch64
+  tarball. Its scripts are in that repository's history.
+
+**The volume is the build.** Its contents on 2026-12-16 (22 GB):
+
+| Path under `/build` | Size | Made by |
+| --- | --- | --- |
+| `chromium114/` (`out/haiku-x86` is 3.1 GB of it) | 16 GB | Release tarball, port scripts, `install-files.sh`, `gngen.sh`, `build114.sh` |
+| `chromium-114.tar.xz`, `chromium-108.tar.xz` | 3.2 GB | Release tarballs as downloaded |
+| `buildtools/` | 1.9 GB | Haiku buildtools checkout, for `build-x86-only.sh` |
+| `generated.x86only/` | 834 MB | `crosstools/build-x86-only.sh` and `install-sysroot.sh` (`i586-pc-haiku-gcc` 13.3.0 and the sysroot) |
+| `haiku/` | 304 MB | Haiku source checkout, for `build-x86-only.sh` |
+| `generated.x86gcc2/` | 87 MB | The abandoned attempt at an `x86_gcc2` cross tool, kept for reference |
+| `xwrappers/` | 36 KB | `port/setup-wrappers.sh` |
+| `content_shell.stripped`, `rel26/`, `backup-*114/`, `cs114-*.log` | 0.7 GB | Release binaries and the backups and logs from individual feature builds |
+
+The volume was created on 2026-09-25, before `rch114`, by the container that
+built the toolchain (`crosstools/README.md`). Removing a container does not
+remove its volume.
+
+**To recreate the container**, use `chromium114_port/crosstools/Dockerfile`.
+It installs the same package set, plus clang so that `setup-wrappers.sh` does
+not have to install it. Build with `--build-arg WITH_CLANG=0` to match the old
+container exactly. Then start it on the existing volume:
+
+```sh
+docker build --platform linux/arm64 -t rchromium114-build chromium114_port/crosstools
+docker run -d --name rch114 -v haikubuild:/build -v "$PWD":/work rchromium114-build
+docker exec rch114 bash /work/chromium114_port/port/build114.sh
+```
+
+With an empty volume, follow steps 1-4 below inside it first.
+
+A snapshot of the old container's filesystem was committed as the local
+image `renku/rch114:2026-12-16` (6.2 GB, arm64). The snapshot does not include
+the volume.
+
 ## 1. Cross toolchain and sysroot
 
 ```sh
