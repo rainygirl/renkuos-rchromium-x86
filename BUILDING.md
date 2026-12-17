@@ -238,10 +238,10 @@ this repository, and `packaging/update-check.sh` and
 To change only those files, no
 build and no Haiku machine are needed:
 renkuos-rchromium-arm64's `packaging/replace-in-hpkg.sh` extracts the
-published package, writes the files over the old ones (the launcher keeps its
-icon and signature attributes), sets the revision and creates the package
-again with the old one's compression. Run it where the Linux build of
-`package` keeps attributes (inside the Haiku build container), or on Haiku:
+published package, writes the files over the old ones, drops every file
+attribute and sets the two that belong (below), sets the revision and
+creates the package again with the old one's compression. Run it inside the
+Haiku build container or on Haiku:
 
 ```sh
 PACKAGE_TOOL=<package> sh replace-in-hpkg.sh \
@@ -253,20 +253,27 @@ PACKAGE_TOOL=<package> sh replace-in-hpkg.sh \
     "apps/RChromium/launcher.conf.example=packaging/launcher.conf.example"
 ```
 
-Check the result with `package list -a`: `rchromium.sh` must still carry
-`BEOS:ICON`, `BEOS:TYPE` and `BEOS:APP_SIG`.
+The package gets six file attributes and no others, and the script checks
+that: `rchromium.sh` carries `BEOS:ICON` (from `rchromium.hvif`),
+`BEOS:TYPE` text/x-shellscript and `BEOS:APP_SIG`
+application/x-vnd.rainygirl-RChromium; `R Chromium`, the browser, carries
+the same icon, its own signature application/x-vnd.rchromium-native and the
+ELF application type. Revisions up to -31 also carried `SYS:PACKAGE`
+attributes of an installed rchromium_x86 on a dozen files and an icon on
+`content_shell.pak`, copied along from package to package; -32 has only
+these six.
 
 A rebuilt binary goes in the same way:
 `"apps/RChromium/R Chromium=<content_shell stripped with strip-x86>"`
 (`content_shell` in the package is a link to it). -29 was made like this from
 -28, with the binary, the launcher, `memory-watch.sh` and the four READMEs
 under `documentation/packages/rchromium_x86/`, in 13 s inside the arm64 Haiku
-build container. Set `HAIKU_ATTRIBUTES_DIR` to the `attributes` directory of
-the build tree the Linux `package` tool's `libroot_build.so` names (`strings`
-shows it), so stale attribute entries cannot attach a dead file's icon to a
-new one; `package list -a` of the result then differs from -28's only in the
-version and the sizes of the replaced files. The script makes every file it
-writes mode 755; give documentation 644.
+build container. The Linux builds of `package` and `addattr` keep
+attributes in their build tree's attribute emulation, which files them by
+inode number and never forgets a deleted file's, so stale entries could
+attach a dead file's icon to a new one; the script runs them with a private
+copy of their libraries whose emulation uses an empty directory of the run.
+The script makes every file it writes mode 755; give documentation 644.
 
 - **Compression.** `package create` defaults to level 9. On the 1.33 GHz
   Atom that ran for more than two hours without finishing. `-0` took one

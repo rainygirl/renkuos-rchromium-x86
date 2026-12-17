@@ -234,16 +234,21 @@ pkgman install -y ../rchromium_x86-<new>.hpkg
 
 런처 스크립트나 다시 빌드한 바이너리만 바꿀 때는 빌드도 Haiku 머신도 필요
 없습니다. renkuos-rchromium-arm64의 `packaging/replace-in-hpkg.sh`가 배포된
-패키지를 풀고, 파일을 기존 파일 위에 덮어쓰고(런처의 아이콘과 시그니처 속성이
-유지됨), 리비전을 정하고, 이전 패키지의 압축 방식으로 다시 만듭니다. -29는
+패키지를 풀고, 파일을 기존 파일 위에 덮어쓰고, 파일 속성을 모두 지운 뒤 있어야
+할 것만 다시 붙이고, 리비전을 정하고, 이전 패키지의 압축 방식으로 다시 만듭니다. -29는
 이렇게 -28에서 만들었습니다(바이너리 `"apps/RChromium/R Chromium=<strip-x86으로
 strip한 content_shell>"`, 런처, `memory-watch.sh`,
 `documentation/packages/rchromium_x86/` 아래 README 넷; arm64 Haiku 빌드
-컨테이너 안에서 13초). Linux용 `package` 도구는 자기 빌드 트리의 속성 에뮬레이션
-안에서만 속성을 지키므로 그 컨테이너에서 돌리고, `HAIKU_ATTRIBUTES_DIR`를 그
-도구의 `libroot_build.so`가 가리키는 `attributes` 디렉터리(`strings`로 확인)로
-설정해 오래된 속성 항목이 새 파일에 죽은 파일의 아이콘을 붙이지 않게 합니다.
-결과의 `package list -a`는 -28과 버전, 바뀐 파일의 크기만 달라야 합니다.
+컨테이너 안에서 13초). 그 컨테이너나 Haiku에서 돌리십시오. Linux용 `package`와
+`addattr`는 빌드 트리의 속성 에뮬레이션에 inode 번호별로 속성을 두고 지운 파일의
+것도 잊지 않으므로, 스크립트는 이 도구들을 실행마다 빈 디렉터리를 쓰는 라이브러리
+사본으로 돌립니다. 결과 패키지의 파일 속성은 여섯 개뿐이고 스크립트가 이를
+확인합니다. `rchromium.sh`에는 `BEOS:ICON`(`rchromium.hvif`), `BEOS:TYPE`
+text/x-shellscript, `BEOS:APP_SIG` application/x-vnd.rainygirl-RChromium이,
+브라우저인 `R Chromium`에는 같은 아이콘, 자체 시그니처
+application/x-vnd.rchromium-native, ELF 애플리케이션 타입이 붙습니다. -31까지는
+설치된 rchromium_x86의 `SYS:PACKAGE` 속성 등이 패키지에서 패키지로 옮겨
+다녔으며, -32에는 이 여섯 개만 있습니다.
 -31부터는 `packaging/launcher.conf.example`도 `apps/RChromium/launcher.conf.example`로
 런처 옆에 넣습니다. `sh tests/launcher-test.sh`는 가짜 `sysinfo`로 런처의 선택을
 시험합니다(`bash`만 있으면 됨).
