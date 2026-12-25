@@ -6,6 +6,7 @@
 
 #include <OS.h>
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -35,6 +36,9 @@ bool GetMemory(uint64_t* total, uint64_t* available) {
   *total = static_cast<uint64_t>(info.max_pages) * page;
   const uint64_t used = static_cast<uint64_t>(info.used_pages) * page;
   *available = used < *total ? *total - used : 0;
+  // What can still be committed. Haiku refuses an allocation when this runs
+  // out, however many pages are free, and it runs out first without swap.
+  *available = std::min<uint64_t>(*available, info.free_memory);
   return true;
 }
 

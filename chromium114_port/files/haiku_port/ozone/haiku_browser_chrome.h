@@ -6,6 +6,7 @@
 #include <string>
 
 #include "base/functional/callback.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/gfx/native_widget_types.h"
 
 namespace ui {
@@ -102,6 +103,13 @@ void SetNativeWindowTitle(gfx::AcceleratedWidget widget,
 // Works with or without a toolbar. Call on the UI thread.
 void SetWindowActivationCallback(gfx::AcceleratedWidget widget,
                                  base::RepeatingCallback<void(bool)> callback);
+
+// Opens the menu for a right-clicked image at `where`, in the page's
+// coordinates; `save` runs on the calling thread if "Save image" is chosen.
+// Call on the UI thread.
+void HaikuShowImageMenu(gfx::AcceleratedWidget widget,
+                        const gfx::Point& where,
+                        base::OnceClosure save);
 
 // Give a file the icon attributes Tracker and Deskbar read, so an installed
 // web app's launcher carries the site's own icon.

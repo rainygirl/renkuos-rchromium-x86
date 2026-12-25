@@ -15,6 +15,9 @@
 #include "content/public/browser/web_contents.h"
 #include "content/shell/browser/shell.h"
 #include "content/shell/browser/shell_platform_data_aura.h"
+#if BUILDFLAG(IS_HAIKU)
+#include "content/shell/browser/shell_address_input.h"
+#endif
 #include "ui/aura/env.h"
 #include "ui/aura/window.h"
 #include "ui/aura/layout_manager.h"
@@ -147,7 +150,7 @@ class HaikuChromeClient : public ui::HaikuBrowserChromeClient {
   }
 
   void OnNavigate(const std::string& text) override {
-    const GURL url = Fixup(text);
+    const GURL url = AddressInputToURL(text);
     if (!url.is_valid())
       return;
     ui_task_runner_->PostTask(
@@ -199,17 +202,6 @@ class HaikuChromeClient : public ui::HaikuBrowserChromeClient {
   // that is what every modern browser assumes, and defaulting to http:// only
   // forced an extra http->https redirect round trip on sites (naver, google)
   // that immediately upgrade, which on this 2-core machine is a visible delay.
-  static GURL Fixup(const std::string& text) {
-    std::string trimmed;
-    base::TrimWhitespaceASCII(text, base::TRIM_ALL, &trimmed);
-    if (trimmed.empty())
-      return GURL();
-    const GURL as_typed(trimmed);
-    if (as_typed.is_valid() && as_typed.has_scheme())
-      return as_typed;
-    return GURL("https://" + trimmed);
-  }
-
   void Post(Action action) {
     ui_task_runner_->PostTask(
         FROM_HERE, base::BindOnce(&HaikuChromeClient::RunAction,

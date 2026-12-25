@@ -62,6 +62,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -99,6 +100,8 @@ const char* WindowTitle() {
   return (name != nullptr && name[0] != '\0') ? name : "R Chromium";
 }
 
+constexpr uint32 kMsgSaveImage = 'rchW';
+
 class BrowserNativeWindow : public BWindow {
  public:
   explicit BrowserNativeWindow(BRect frame)
@@ -126,6 +129,32 @@ class BrowserNativeWindow : public BWindow {
       activation_callback_.Run(active);
   }
 
+  void MessageReceived(BMessage* message) override {
+    if (message->what == kMsgSaveImage) {
+      if (!save_image_callback_.is_null())
+        save_image_task_runner_->PostTask(FROM_HERE,
+                                          std::move(save_image_callback_));
+      return;
+    }
+    BWindow::MessageReceived(message);
+  }
+
+  // With the window locked. `where` is on the screen; the callback runs on
+  // `task_runner`.
+  void ShowImageMenu(BPoint where,
+                     scoped_refptr<base::SingleThreadTaskRunner> task_runner,
+                     base::OnceClosure callback) {
+    save_image_task_runner_ = std::move(task_runner);
+    save_image_callback_ = std::move(callback);
+    BPopUpMenu* menu = new BPopUpMenu("image", false, false);
+    menu->AddItem(new BMenuItem("Save image", new BMessage(kMsgSaveImage)));
+    menu->SetTargetForItems(this);
+    menu->SetAsyncAutoDestruct(true);
+    // A click that has not moved off this spot leaves the menu open.
+    const BRect click(where.x - 4, where.y - 4, where.x + 4, where.y + 4);
+    menu->Go(where + BPoint(1, 1), true, true, click, true);
+  }
+
   // Set with the window locked (SetWindowActivationCallback()).
   void SetActivationCallback(base::RepeatingCallback<void(bool)> callback) {
     activation_callback_ = std::move(callback);
@@ -133,6 +162,8 @@ class BrowserNativeWindow : public BWindow {
 
  private:
   base::RepeatingCallback<void(bool)> activation_callback_;
+  scoped_refptr<base::SingleThreadTaskRunner> save_image_task_runner_;
+  base::OnceClosure save_image_callback_;
 };
 
 gfx::Point ToPoint(BPoint where) {
@@ -152,11 +183,8 @@ void ReadInputState(BView* view, int32* buttons, int32* modifiers) {
   message->FindInt32("modifiers", modifiers);
 }
 
-// Which button flag to report as the one that changed. Haiku hands us the whole
-// mask, so on press the newly pressed button is the one not previously held;
-// tracking that precisely buys very little here, and Chromium only uses this to
-// attribute the press, so the highest-priority button in the mask is enough.
-int ChangedButtonFlag(int32 buttons) {
+// The event flag of the button in `buttons`.
+int ButtonFlag(int32 buttons) {
   if ((buttons & B_PRIMARY_MOUSE_BUTTON) != 0)
     return EF_LEFT_MOUSE_BUTTON;
   if ((buttons & B_SECONDARY_MOUSE_BUTTON) != 0)
@@ -336,14 +364,24 @@ void HaikuContentView::MouseDown(BPoint where) {
   SetMouseEventMask(B_POINTER_EVENTS, 0);
 
   MakeFocus(true);
-  DispatchMouse(ET_MOUSE_PRESSED, where, ChangedButtonFlag(buttons));
+  // Haiku reports every button that is down, not the one that changed.
+  const int32 pressed = buttons & ~held_buttons_;
+  held_buttons_ = buttons;
+  DispatchMouse(ET_MOUSE_PRESSED, where,
+                ButtonFlag(pressed != 0 ? pressed : buttons));
 }
 
 void HaikuContentView::MouseUp(BPoint where) {
-  // On release Haiku has already cleared the bit, so the mask no longer names
-  // the button that changed. Report the primary button, which is what a
-  // release almost always is and what the renderer needs to end a drag.
-  DispatchMouse(ET_MOUSE_RELEASED, where, EF_LEFT_MOUSE_BUTTON);
+  // The message names only the buttons still down. The one released has to be
+  // told from the ones that were: a middle click reported as a left release
+  // never opens its link.
+  int32 buttons = 0;
+  int32 modifiers = 0;
+  ReadInputState(this, &buttons, &modifiers);
+  const int32 released = held_buttons_ & ~buttons;
+  held_buttons_ = buttons;
+  DispatchMouse(ET_MOUSE_RELEASED, where,
+                released != 0 ? ButtonFlag(released) : EF_LEFT_MOUSE_BUTTON);
 }
 
 void HaikuContentView::MouseMoved(BPoint where,
@@ -595,6 +633,8 @@ constexpr uint32 kMsgShowDownloads = 'rchD';
 constexpr uint32 kMsgInstall = 'rchI';
 constexpr uint32 kMsgExtensionAction = 'rchX';
 constexpr uint32 kMsgNewWindow = 'rchN';
+constexpr uint32 kMsgAddressEdited = 'rchE';
+constexpr uint32 kMsgSuggestionPicked = 'rchP';
 
 constexpr float kChromeHeight = 30.0f;
 constexpr float kButtonSize = 24.0f;
@@ -1394,6 +1434,337 @@ bool IsHistoryURL(const std::string& url) {
          url.compare(0, 7, "file://") == 0;
 }
 
+// ---- Address suggestions -------------------------------------------------
+//
+// Pages from the history that match what is typed in the address field, in a
+// list below it. Down and Up pick one, Return or a click opens it, Esc puts
+// the typed text back.
+
+// "https://www.example.com/" as people type it: without scheme and "www.".
+std::string BareURL(const std::string& url) {
+  std::string bare = url;
+  const size_t scheme = bare.find("://");
+  if (scheme != std::string::npos)
+    bare.erase(0, scheme + 3);
+  if (strncasecmp(bare.c_str(), "www.", 4) == 0)
+    bare.erase(0, 4);
+  return bare;
+}
+
+// The pages whose URL or title holds every word of `query`. URLs that start
+// with it come first, then those with it in the host, then the rest; newest
+// first within each.
+std::vector<Bookmark> SuggestFromHistory(const std::string& query,
+                                         size_t limit) {
+  std::vector<std::string> words;
+  size_t start = 0;
+  while (start < query.size()) {
+    size_t end = query.find(' ', start);
+    if (end == std::string::npos)
+      end = query.size();
+    if (end > start)
+      words.push_back(BareURL(query.substr(start, end - start)));
+    start = end + 1;
+  }
+  std::vector<Bookmark> found[3];
+  if (words.empty() || words[0].empty())
+    return found[0];
+
+  const std::vector<Bookmark> pages = UrlStore::History().All();
+  for (size_t i = pages.size(); i-- > 0;) {
+    const std::string bare = BareURL(pages[i].url);
+    bool all = true;
+    for (size_t w = 0; all && w < words.size(); ++w) {
+      all = ContainsNoCase(bare, words[w]) ||
+            ContainsNoCase(pages[i].title, words[w]);
+    }
+    if (!all)
+      continue;
+    int rank = 2;
+    if (words.size() == 1) {
+      if (strncasecmp(bare.c_str(), words[0].c_str(), words[0].size()) == 0)
+        rank = 0;
+      else if (ContainsNoCase(bare.substr(0, bare.find('/')), words[0]))
+        rank = 1;
+    }
+    if (found[rank].size() < limit)
+      found[rank].push_back(pages[i]);
+  }
+  for (int rank = 1; rank < 3; ++rank) {
+    for (size_t i = 0; i < found[rank].size() && found[0].size() < limit; ++i)
+      found[0].push_back(found[rank][i]);
+  }
+  return found[0];
+}
+
+class SuggestionItem : public BListItem {
+ public:
+  explicit SuggestionItem(const Bookmark& page) : page_(page) {}
+
+  void Update(BView* owner, const BFont* font) override {
+    BListItem::Update(owner, font);
+    font_height height;
+    font->GetHeight(&height);
+    baseline_ = ceilf(height.ascent + height.leading / 2.0f) + 3.0f;
+    SetHeight(baseline_ + ceilf(height.descent) + 3.0f);
+  }
+
+  void DrawItem(BView* owner, BRect frame, bool complete) override {
+    const rgb_color back = ui_color(IsSelected()
+                                        ? B_LIST_SELECTED_BACKGROUND_COLOR
+                                        : B_LIST_BACKGROUND_COLOR);
+    const rgb_color text = ui_color(IsSelected() ? B_LIST_SELECTED_ITEM_TEXT_COLOR
+                                                 : B_LIST_ITEM_TEXT_COLOR);
+    owner->SetHighColor(back);
+    owner->SetLowColor(back);
+    owner->FillRect(frame);
+
+    BString url(page_.url.c_str());
+    owner->TruncateString(&url, B_TRUNCATE_END, frame.Width() - 12.0f);
+    BPoint at(frame.left + 6.0f, frame.top + baseline_);
+    owner->SetHighColor(text);
+    owner->DrawString(url.String(), at);
+
+    // The title, dimmer, in what is left of the row.
+    const float used = owner->StringWidth(url.String()) + 24.0f;
+    if (page_.title.empty() || page_.title == page_.url ||
+        frame.Width() - used < 60.0f)
+      return;
+    BString title(page_.title.c_str());
+    owner->TruncateString(&title, B_TRUNCATE_END, frame.Width() - used - 6.0f);
+    at.x += used - 6.0f;
+    owner->SetHighColor(mix_color(text, back, 110));
+    owner->DrawString(title.String(), at);
+  }
+
+ private:
+  Bookmark page_;
+  float baseline_ = 0.0f;
+};
+
+// Sends the toolbar the row that was clicked.
+class SuggestionList : public BListView {
+ public:
+  SuggestionList(BRect frame, const BMessenger& target)
+      : BListView(frame, "suggestions", B_SINGLE_SELECTION_LIST,
+                  B_FOLLOW_ALL_SIDES),
+        target_(target) {}
+
+  void MouseDown(BPoint where) override {
+    const int32 index = IndexOf(where);
+    if (index < 0)
+      return;
+    Select(index);
+    BMessage message(kMsgSuggestionPicked);
+    message.AddInt32("index", index);
+    target_.SendMessage(&message);
+  }
+
+ private:
+  BMessenger target_;
+};
+
+// Takes no focus, so the address field keeps the keyboard.
+class SuggestionWindow : public BWindow {
+ public:
+  explicit SuggestionWindow(const BMessenger& target)
+      : BWindow(BRect(0, 0, 99, 99), "suggestions", B_BORDERED_WINDOW_LOOK,
+                B_FLOATING_APP_WINDOW_FEEL,
+                B_NOT_MOVABLE | B_NOT_CLOSABLE | B_NOT_ZOOMABLE |
+                    B_NOT_MINIMIZABLE | B_NOT_RESIZABLE | B_AVOID_FOCUS |
+                    B_ASYNCHRONOUS_CONTROLS) {
+    list_ = new SuggestionList(Bounds(), target);
+    AddChild(list_);
+    // Starts the thread and drops the constructor's lock; still hidden.
+    Run();
+  }
+
+  bool QuitRequested() override { return false; }
+
+  // `field` is the address field's frame on the screen.
+  void ShowPages(const std::vector<Bookmark>& pages, BRect field) {
+    if (!Lock())
+      return;
+    Clear();
+    float height = 0.0f;
+    for (size_t i = 0; i < pages.size(); ++i) {
+      SuggestionItem* item = new SuggestionItem(pages[i]);
+      list_->AddItem(item);
+      height += ceilf(item->Height());
+    }
+    SetWorkspaces(B_CURRENT_WORKSPACE);
+    MoveTo(field.left, field.bottom + 2.0f);
+    ResizeTo(field.Width(), height - 1.0f);
+    if (IsHidden())
+      Show();
+    Unlock();
+  }
+
+  void HidePages() {
+    if (!Lock())
+      return;
+    if (!IsHidden())
+      Hide();
+    Unlock();
+  }
+
+  void SelectPage(int index) {
+    if (!Lock())
+      return;
+    if (index < 0)
+      list_->DeselectAll();
+    else
+      list_->Select(index);
+    Unlock();
+  }
+
+  void Destroy() {
+    if (Lock()) {
+      Clear();
+      Quit();
+    }
+  }
+
+ private:
+  void Clear() {
+    for (int32 i = 0; i < list_->CountItems(); ++i)
+      delete list_->ItemAt(i);
+    list_->MakeEmpty();
+  }
+
+  SuggestionList* list_;
+};
+
+// The field's side of it. Everything runs on the browser window's thread.
+class AddressSuggestions {
+ public:
+  AddressSuggestions(BTextControl* address, const std::string* page_url)
+      : address_(address), page_url_(page_url) {}
+
+  ~AddressSuggestions() {
+    if (window_ != NULL)
+      window_->Destroy();
+  }
+
+  // The field's text changed: typed, or set by this program.
+  void Edited() {
+    const std::string text = address_->Text();
+    if (!address_->TextView()->IsFocus() || text == placed_ ||
+        text == *page_url_)
+      return;
+    placed_.clear();
+    typed_ = text;
+    selected_ = -1;
+    pages_ = SuggestFromHistory(text, 8);
+    if (pages_.empty()) {
+      Hide();
+      return;
+    }
+    if (window_ == NULL)
+      window_ = new SuggestionWindow(BMessenger(address_->Parent()));
+    visible_ = true;
+    window_->ShowPages(pages_, address_->ConvertToScreen(address_->Bounds()));
+  }
+
+  // A key for the address field; true if it was used up here.
+  bool KeyDown(char key) {
+    if (!address_->TextView()->IsFocus())
+      return false;
+    if (key == B_RETURN) {
+      // BTextControl sends its message when it loses the focus too, and not
+      // for Return on unchanged text, so it has none and Return is taken here.
+      address_->Window()->PostMessage(kMsgGo, address_->Parent());
+      return true;
+    }
+    if (!visible_)
+      return false;
+    const int count = static_cast<int>(pages_.size());
+    switch (key) {
+      case B_DOWN_ARROW:
+        Pick(selected_ + 1 < count ? selected_ + 1 : -1);
+        return true;
+      case B_UP_ARROW:
+        Pick(selected_ >= 0 ? selected_ - 1 : count - 1);
+        return true;
+      case B_ESCAPE:
+        Pick(-1);
+        Hide();
+        return true;
+      case B_TAB:
+        Hide();
+        return false;
+      default:
+        return false;
+    }
+  }
+
+  // Row `index` goes into the field; -1 is what was typed.
+  void Pick(int index) {
+    if (index >= static_cast<int>(pages_.size()))
+      return;
+    selected_ = index;
+    placed_ = index < 0 ? typed_ : pages_[index].url;
+    address_->SetText(placed_.c_str());
+    const int32 end = address_->TextView()->TextLength();
+    address_->TextView()->Select(end, end);
+    window_->SelectPage(index);
+  }
+
+  void Hide() {
+    if (!visible_)
+      return;
+    visible_ = false;
+    window_->HidePages();
+  }
+
+ private:
+  BTextControl* address_;
+  const std::string* page_url_;
+  SuggestionWindow* window_ = NULL;
+  std::vector<Bookmark> pages_;
+  std::string typed_;
+  std::string placed_;
+  int selected_ = -1;
+  bool visible_ = false;
+};
+
+// Sees every message of the browser window first: keys for the list, and
+// whatever should close it.
+class SuggestionFilter : public BMessageFilter {
+ public:
+  explicit SuggestionFilter(AddressSuggestions* suggestions)
+      : BMessageFilter(B_ANY_DELIVERY, B_ANY_SOURCE),
+        suggestions_(suggestions) {}
+
+  filter_result Filter(BMessage* message, BHandler** target) override {
+    switch (message->what) {
+      case B_KEY_DOWN: {
+        const char* bytes = NULL;
+        int32 modifiers = 0;
+        message->FindInt32("modifiers", &modifiers);
+        if ((modifiers & (B_COMMAND_KEY | B_CONTROL_KEY | B_OPTION_KEY)) == 0 &&
+            message->FindString("bytes", &bytes) == B_OK && bytes != NULL &&
+            bytes[0] != '\0' && bytes[1] == '\0' &&
+            suggestions_->KeyDown(bytes[0]))
+          return B_SKIP_MESSAGE;
+        break;
+      }
+      case B_MOUSE_DOWN:
+      case B_WINDOW_ACTIVATED:
+      case B_WINDOW_MOVED:
+      case B_WINDOW_RESIZED:
+      case B_MINIMIZE:
+      case B_WORKSPACE_ACTIVATED:
+        suggestions_->Hide();
+        break;
+    }
+    return B_DISPATCH_MESSAGE;
+  }
+
+ private:
+  AddressSuggestions* suggestions_;
+};
+
 class BrowserChromeView : public BView {
  public:
   BrowserChromeView(BRect frame, HaikuBrowserChromeClient* client)
@@ -1434,12 +1805,14 @@ class BrowserChromeView : public BView {
     AddChild(bookmarks_);
 
     address_ = new BTextControl(AddressFrame(x), "address", nullptr, "",
-                                new BMessage(kMsgGo),
+                                NULL,
                                 B_FOLLOW_LEFT_RIGHT | B_FOLLOW_TOP);
+    address_->SetModificationMessage(new BMessage(kMsgAddressEdited));
     address_->SetDivider(0.0f);
     address_->TextView()->AddFilter(
         new AddressEscapeFilter(address_->TextView(), &current_url_));
     AddChild(address_);
+    suggestions_.reset(new AddressSuggestions(address_, &current_url_));
     address_left_ = x;
     Layout(Bounds().Width());
   }
@@ -1447,6 +1820,8 @@ class BrowserChromeView : public BView {
   void AttachedToWindow() override {
     BView::AttachedToWindow();
     address_->SetTarget(this);
+    // The window owns the filter and deletes it.
+    Window()->AddCommonFilter(new SuggestionFilter(suggestions_.get()));
   }
 
   void FrameResized(float width, float height) override {
@@ -1466,9 +1841,26 @@ class BrowserChromeView : public BView {
         client_->OnReloadOrStop();
         return;
       case kMsgGo:
+        suggestions_->Hide();
         client_->OnNavigate(address_->Text() != nullptr ? address_->Text()
                                                         : "");
+        // Hand the keyboard to the page. Left in the field, the next keys
+        // edit the URL, and SetAddress() keeps skipping updates because the
+        // field has focus.
+        if (BView* content = Window()->FindView("Chromium canvas"))
+          content->MakeFocus(true);
         return;
+      case kMsgAddressEdited:
+        suggestions_->Edited();
+        return;
+      case kMsgSuggestionPicked: {
+        int32 index = -1;
+        if (message->FindInt32("index", &index) != B_OK || index < 0)
+          return;
+        suggestions_->Pick(index);
+        Window()->PostMessage(kMsgGo, this);
+        return;
+      }
       case kMsgAddBookmark:
         // The star toggles: pressed in on a bookmarked page, and pressing
         // it again takes the bookmark away.
@@ -1716,6 +2108,7 @@ class BrowserChromeView : public BView {
   ChromeButton* bookmarks_ = nullptr;
   std::vector<ExtensionActionButton*> actions_;
   BTextControl* address_ = nullptr;
+  std::unique_ptr<AddressSuggestions> suggestions_;
   float address_left_ = 0.0f;
 
   // What the shell last told us we are showing, which is what the star
@@ -1870,6 +2263,22 @@ void SetWindowActivationCallback(gfx::AcceleratedWidget widget,
   // Every browser window is a BrowserNativeWindow; this file has RTTI.
   if (auto* native = dynamic_cast<BrowserNativeWindow*>(window))
     native->SetActivationCallback(std::move(callback));
+  window->Unlock();
+}
+
+void HaikuShowImageMenu(gfx::AcceleratedWidget widget,
+                        const gfx::Point& where,
+                        base::OnceClosure save) {
+  BWindow* window = NativeWindowFor(widget);
+  if (window == nullptr || !window->Lock())
+    return;
+  BView* canvas = window->FindView("Chromium canvas");
+  auto* native = dynamic_cast<BrowserNativeWindow*>(window);
+  if (canvas != nullptr && native != nullptr) {
+    native->ShowImageMenu(
+        canvas->ConvertToScreen(BPoint(where.x(), where.y())),
+        base::SingleThreadTaskRunner::GetCurrentDefault(), std::move(save));
+  }
   window->Unlock();
 }
 

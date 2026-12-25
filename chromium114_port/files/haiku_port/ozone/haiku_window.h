@@ -105,6 +105,7 @@ class HaikuContentView : public BView {
   std::unique_ptr<BBitmap> frame_;
 
   int top_inset_ = 0;
+  int32 held_buttons_ = 0;
 
   scoped_refptr<base::SingleThreadTaskRunner> ui_task_runner_;
   EventSink event_sink_;

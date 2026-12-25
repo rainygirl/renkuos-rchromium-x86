@@ -51,12 +51,51 @@ what 114 needs on top:
 
 Usage: port-memory-pressure.py <chromium src>. Idempotent: an edit whose new
 text is already there is skipped; one whose anchor is gone stops the script.
+- PartitionAlloc's page_allocator_internals_posix.h decommits with
+  madvise(MADV_FREE) and mprotect(PROT_NONE) instead of mmap(MAP_FIXED),
+  which makes the kernel commit 16 MB per resident page behind the hole, and
+  discards with MADV_FREE (MADV_DONTNEED does nothing on kernels before
+  2026-12-10).
 """
 import sys
 
 src = sys.argv[1]
 
 edits = [
+    # Emptying part of a V8 reservation. Upstream maps fresh memory over it,
+    # which makes Haiku split the area in two. cut_area() takes the size that
+    # compute_area_page_commitment() returns in bytes for pages and multiplies
+    # it by the page size again: every page in use behind the hole committed
+    # 16 MB. One Wikipedia article took 2.8 GB that way, and then allocations
+    # failed in every process. MADV_FREE drops the pages at once on Haiku and
+    # they read back as zero, with the area left whole.
+    ("base/allocator/partition_allocator/page_allocator_internals_posix.h",
+     "void DecommitAndZeroSystemPagesInternal(uintptr_t address, size_t length) {\n"
+     "  // https://pubs.opengroup.org/onlinepubs/9699919799/functions/mmap.html: \"If\n",
+     "void DecommitAndZeroSystemPagesInternal(uintptr_t address, size_t length) {\n"
+     "#if defined(__HAIKU__)\n"
+     "  // RCH commitment: mapping over the range would split the area, and the\n"
+     "  // kernel then commits 16 MB for each page in use behind it.\n"
+     "  if (madvise(reinterpret_cast<void*>(address), length, MADV_FREE) == 0 &&\n"
+     "      mprotect(reinterpret_cast<void*>(address), length, PROT_NONE) == 0) {\n"
+     "    return;\n"
+     "  }\n"
+     "#endif\n"
+     "\n"
+     "  // https://pubs.opengroup.org/onlinepubs/9699919799/functions/mmap.html: \"If\n"),
+
+    # MADV_DONTNEED does nothing on Haiku kernels before 2026-12-10, so memory
+    # the allocator gave up stayed in use. MADV_FREE frees it on all of them.
+    ("base/allocator/partition_allocator/page_allocator_internals_posix.h",
+     "  PA_PCHECK(0 == madvise(ptr, length, MADV_DONTNEED));\n"
+     "#endif  // BUILDFLAG(IS_APPLE)\n",
+     "#if defined(__HAIKU__)  // RCH commitment\n"
+     "  PA_PCHECK(0 == madvise(ptr, length, MADV_FREE));\n"
+     "#else\n"
+     "  PA_PCHECK(0 == madvise(ptr, length, MADV_DONTNEED));\n"
+     "#endif\n"
+     "#endif  // BUILDFLAG(IS_APPLE)\n"),
+
     ("components/memory_pressure/BUILD.gn",
      "  if (is_apple) {\n"
      "    sources += [\n"
