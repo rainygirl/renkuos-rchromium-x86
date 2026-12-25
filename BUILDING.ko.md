@@ -164,7 +164,7 @@ for p in gn-all target-guards os-detection os-asserts third-party-os \
          haiku-platform fd0-workaround compile-fixes libevent datapipe-size \
          sandbox hid-haiku extensions shell-chrome video msvdx \
          shell-external-protocol shell-load-first shell-ua-switch \
-         recaptcha-time shell-downloads memory-pressure; do
+         recaptcha-time shell-downloads memory-pressure shell-chrome-object; do
 	python3 $P/port-$p.py $S
 done
 ```
