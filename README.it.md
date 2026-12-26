@@ -108,6 +108,27 @@ Da una shell:
   Chiudere una finestra chiude quella pagina; chiudere l'ultima finestra
   termina R Chromium.
 
+## Browser predefinito
+
+R Chromium non si rende mai da solo il browser predefinito. Per aprire in R
+Chromium i link aperti da altre applicazioni (Mail, `open https://...` dal
+Terminal, R oca, un link in un documento) e i file HTML, premere il pulsante
+elenco (≡), scegliere **Default browser...** e **Make default**, oppure
+eseguire `rchromium --default-browser on`. Scegliendolo di nuovo, **Stop
+using R Chromium** (oppure `rchromium --default-browser off`) li restituisce
+all'applicazione che li aveva prima o, in mancanza, a WebPositive.
+`rchromium --default-browser status` stampa `on` o `off`.
+
+Imposta l'applicazione preferita di `application/x-vnd.Be.URL.http`,
+`application/x-vnd.Be.URL.https` e `text/html` su R Chromium, come farebbe
+FileTypes: i link vanno al launcher (`application/x-vnd.rainygirl-RChromium`),
+i file HTML a **Open in R Chromium** lì accanto
+(`application/x-vnd.rainygirl-RChromium-open`), una piccola applicazione che
+riceve i file inviati da Tracker e da `open` e li passa al launcher. Annota
+quelle sostituite in `~/config/settings/rchromium/default-browser`. Se R
+Chromium è già in esecuzione, il link si apre in una sua nuova finestra;
+altrimenti R Chromium si avvia con il link.
+
 ## Profili di memoria
 
 Il launcher legge la RAM (`sysinfo -mem`) e sceglie un profilo:

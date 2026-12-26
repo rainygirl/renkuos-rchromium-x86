@@ -3,11 +3,25 @@
 # to its own path and needs a fontconfig file; the flags are what this port
 # requires: software compositing, no GPU handshake. Renderers run in their own
 # processes and drop root. update-check.sh, memory-watch.sh and
-# clean-profile.sh go next to it.
+# clean-profile.sh and default-browser.sh go next to it.
 #
-#   rchromium [Chromium switches] [URL]
+#   rchromium [Chromium switches] [URL or file...]
 #   rchromium --clean-profile [profile dir]   empty the profile's caches
+#   rchromium --default-browser [on|off|status|ask]
+#                                  R Chromium as the default web browser
+#                                  (default-browser.sh; never on by itself)
 self="$(readlink -f "$0" 2>/dev/null || echo "$0")"
+# A file named relative to where this was started: made absolute before the
+# cd below, for the browser and for a running one alike.
+start_dir=$PWD
+for a in "$@"; do
+	shift
+	case $a in
+	-*|/*|*:*) ;;
+	*) [ -e "$start_dir/$a" ] && a=$start_dir/$a ;;
+	esac
+	set -- "$@" "$a"
+done
 cd "$(dirname "$self")" || exit 1
 FONTCONFIG_FILE="$PWD/rchromium-fonts.conf"
 export FONTCONFIG_FILE
@@ -101,8 +115,84 @@ if [ "$1" = --clean-profile ]; then
 	exec sh ./clean-profile.sh "${2:-$profile}"
 fi
 
+# rchromium --default-browser [on|off|status|ask]: make R Chromium the
+# preferred application of web links and HTML files, or give them back
+# (default-browser.sh; the browser's menu has "Default browser..." for it).
+if [ "$1" = --default-browser ]; then
+	[ $# -le 2 ] || { echo "usage: rchromium --default-browser [on|off|status|ask]" >&2; exit 2; }
+	exec sh ./default-browser.sh "${2:-ask}"
+fi
+
+# Links and files from other applications. As the default browser R Chromium
+# is started with each link anyone opens; when the browser runs already, the
+# addresses and files go to it instead, each in a new window, and nothing
+# else starts. Its team is this launcher's (the exec at the end), written
+# down in the profile below. It answers the message; an older browser that
+# does not is left alone and a new one starts, as before.
+team_file=$profile/RChromium.team
+# running_browser TEAM: that team is a registered R Chromium browser
+running_browser() {
+	roster 2>/dev/null | {
+		while read -r id rest; do
+			[ "$id" = "$1" ] || continue
+			case $rest in
+			*"(application/x-vnd.rchromium-native)") exit 0 ;;
+			esac
+		done
+		exit 1
+	}
+}
+# forward TEAM ARG...: hand the ARGs that are not switches to the browser as
+# B_ARGV_RECEIVED, the message Haiku sends an application it is to open
+# something with; 0 if it answered that it opened them
+forward() {
+	t=$1; shift
+	n=1
+	for a in "$@"; do
+		shift
+		case $a in -*) continue ;; esac
+		n=$((n + 1))
+		set -- "$@" and "argv=\"$a\""
+	done
+	[ $n -gt 1 ] || return 1
+	case $(hey "$t" _ARG with "argc=int32($n)" and "argv=\"$self\"" "$@" \
+		and "cwd=\"$start_dir\"" 2>/dev/null) in
+	*rchromium:opened*) return 0 ;;
+	esac
+	return 1
+}
+[ -n "$dry_run" ] ||
+for a in "$@"; do
+	case $a in -*) continue ;; esac
+	[ -r "$team_file" ] && read -r team < "$team_file" &&
+		case $team in ''|*[!0-9]*) false ;; esac || break
+	# Started a moment ago: give it time to come up (up to 30 s on a slow
+	# machine), as long as that team lives.
+	i=0
+	while ! running_browser "$team" && kill -0 "$team" 2>/dev/null &&
+		[ $i -lt 60 ]; do
+		sleep 0.5; i=$((i + 1))
+	done
+	running_browser "$team" && forward "$team" "$@" && exit 0
+	break
+done
+
 # The switches from here on are the user's; the launcher's go before them.
 user_argc=$#
+
+# Started by the roster with something to open (`open`, a link in another
+# application, R oca), this team was registered as an application before it
+# ran, and owns the looper port the roster made for it. The exec below
+# deletes that port, and the browser's BApplication would take the dead port
+# over and get no message at all, links from other applications included
+# (Haiku's libbe; the RenkuOS arm64 image carries a fix, the x86 ones do
+# not). So start again as a team of our own, which no one registered, and
+# leave this one.
+if [ -z "$dry_run" ] && [ -z "$RCH_RELAUNCHED" ] && listport $$ 2>/dev/null | grep -q rAppLooperPort; then
+	RCH_RELAUNCHED=1 "$self" "$@" </dev/null &
+	exit 0
+fi
+unset RCH_RELAUNCHED
 
 # A newer package in the repository? Checked in the background, at most once
 # a day, and silent on any error (see update-check.sh). Not on a dry run.
@@ -404,5 +494,16 @@ if [ -n "$dry_run" ]; then
 	printf '%s' "$why"
 	printf '%s\n' "$@"
 	exit 0
+fi
+# This launcher's team becomes the browser's (see team_file above), unless
+# another browser of this profile runs already (started with switches only):
+# links keep going to that one.
+team=
+[ -r "$team_file" ] && read -r team < "$team_file"
+case $team in
+''|*[!0-9]*) team= ;;
+esac
+if [ -z "$team" ] || ! running_browser "$team"; then
+	mkdir -p "$profile" 2>/dev/null && echo $$ > "$team_file" 2>/dev/null
 fi
 exec "./R Chromium" --data-path="$profile" "$@"

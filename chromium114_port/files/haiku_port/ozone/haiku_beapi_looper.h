@@ -3,6 +3,7 @@
 
 #include "base/functional/callback.h"
 
+class BApplication;
 class BLooper;
 
 namespace ui {
@@ -23,6 +24,12 @@ BLooper* CreateClipboardChangeWatcher(base::RepeatingClosure on_changed);
 // Stops watching the system clipboard and asks the looper to quit. The looper
 // deletes itself once it does, so the caller must not free it.
 void StopClipboardChangeWatcher(BLooper* watcher);
+
+// The application object is a BLooper too, and the browser's is a subclass:
+// it opens the links and files other applications hand it (B_ARGV_RECEIVED,
+// B_REFS_RECEIVED) in new windows, through SetOpenURLCallback() in
+// haiku_browser_chrome.h. So it is made in haiku_beapi_views.cc as well.
+BApplication* CreateHaikuApplication(const char* signature);
 
 }  // namespace ui
 

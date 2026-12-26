@@ -106,6 +106,28 @@ From a shell:
   from the current one. Closing a window closes that page; closing the last
   window quits R Chromium.
 
+## Default browser
+
+R Chromium never makes itself the default browser. To have links you open in
+other applications (Mail, Terminal's `open https://...`, R oca, a link in a
+document) and HTML files open in R Chromium, click the list button (≡), choose
+**Default browser...** and **Make default**, or run
+`rchromium --default-browser on`. Choose it again and **Stop using R
+Chromium** (or run `rchromium --default-browser off`) to give them back: to
+the application that had them before, or to WebPositive.
+`rchromium --default-browser status` prints `on` or `off`.
+
+It sets the preferred application of `application/x-vnd.Be.URL.http`,
+`application/x-vnd.Be.URL.https` and `text/html` to R Chromium, the way
+FileTypes would: links go to the launcher
+(`application/x-vnd.rainygirl-RChromium`), HTML files to **Open in R
+Chromium** next to it (`application/x-vnd.rainygirl-RChromium-open`), a small
+application that takes the files Tracker and `open` send and hands them to
+the launcher. It keeps
+the ones it replaced in `~/config/settings/rchromium/default-browser`. When R
+Chromium is already running, a link opens in a new window of it; otherwise
+it starts with the link.
+
 ## Memory profiles
 
 The launcher reads the RAM (`sysinfo -mem`) and picks a profile:

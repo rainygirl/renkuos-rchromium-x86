@@ -139,6 +139,14 @@ void HaikuDownloadsUpdate(uint32_t id,
 void HaikuDownloadsSetCancelCallback(
     base::RepeatingCallback<void(uint32_t)> callback);
 
+// Links and files other applications hand the browser: B_ARGV_RECEIVED (the
+// launcher sends one to a running R Chromium when it is the default browser,
+// see packaging/rchromium.sh) and B_REFS_RECEIVED (Tracker). `callback` runs
+// on the thread that set it with each address or absolute file path; those
+// that came before it was set go to it as it is set.
+void SetOpenURLCallback(
+    base::RepeatingCallback<void(const std::string&)> callback);
+
 }  // namespace ui
 
 #endif

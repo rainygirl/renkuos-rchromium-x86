@@ -101,6 +101,27 @@ sh install.sh /path/to/dir/with/content_shell
   창으로 열립니다. 창을 닫으면 그 페이지가 닫히고, 마지막 창을 닫으면
   R Chromium이 종료됩니다.
 
+## 기본 브라우저
+
+R Chromium은 스스로 기본 브라우저가 되지 않습니다. 다른 앱(메일, Terminal의
+`open https://...`, R oca, 문서 안의 링크)에서 여는 링크와 HTML 파일을
+R Chromium에서 열려면 목록 버튼(≡)을 눌러 **Default browser...**에서
+**Make default**를 고르거나 `rchromium --default-browser on`을 실행합니다.
+다시 열어 **Stop using R Chromium**을 고르면(또는
+`rchromium --default-browser off`) 원래 열던 앱에게, 기록이 없으면
+WebPositive에게 돌려줍니다. `rchromium --default-browser status`는 `on`이나
+`off`를 출력합니다.
+
+`application/x-vnd.Be.URL.http`, `application/x-vnd.Be.URL.https`,
+`text/html`의 기본 앱(preferred application)을 R Chromium으로 바꾸고
+(FileTypes에서 바꾸는 것과 같습니다): 링크는 런처
+(`application/x-vnd.rainygirl-RChromium`)가, HTML 파일은 그 옆의 **Open in R
+Chromium**(`application/x-vnd.rainygirl-RChromium-open`)이 받습니다. Open in R
+Chromium은 Tracker와 `open`이 보내는 파일을 런처에 넘겨 주는 작은 앱입니다.
+원래 앱은 `~/config/settings/rchromium/default-browser`에
+기록해 둡니다. R Chromium이 이미 실행 중이면 링크는 그 R Chromium의 새 창에서
+열리고, 아니면 R Chromium이 그 링크로 시작합니다.
+
 ## 메모리 프로필
 
 런처는 RAM 크기(`sysinfo -mem`)를 읽어 프로필을 고릅니다.

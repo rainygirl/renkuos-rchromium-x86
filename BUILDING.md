@@ -233,7 +233,11 @@ pkgman install -y ../rchromium_x86-<new>.hpkg
 The launcher, `apps/RChromium/rchromium.sh`, is `packaging/rchromium.sh` in
 this repository, and `packaging/update-check.sh` and
 `packaging/memory-watch.sh`, `packaging/clean-profile.sh` and
-`packaging/launcher.conf.example` (from -31) go next to it.
+`packaging/launcher.conf.example` (from -31) go next to it, and from -36
+`packaging/default-browser.sh` and `Open in R Chromium`
+(`packaging/opener/`, built with
+`sh packaging/opener/build.sh <cross-tools>/bin/i586-pc-haiku-g++ "" <out>`
+and stripped; README "Default browser").
 `sh tests/launcher-test.sh` checks the launcher's choices against a fake
 `sysinfo` on any machine with `bash`.
 To change only those files, no
@@ -251,7 +255,9 @@ PACKAGE_TOOL=<package> sh replace-in-hpkg.sh \
     "apps/RChromium/update-check.sh=packaging/update-check.sh" \
     "apps/RChromium/memory-watch.sh=packaging/memory-watch.sh" \
     "apps/RChromium/clean-profile.sh=packaging/clean-profile.sh" \
-    "apps/RChromium/launcher.conf.example=packaging/launcher.conf.example"
+    "apps/RChromium/launcher.conf.example=packaging/launcher.conf.example" \
+    "apps/RChromium/default-browser.sh=packaging/default-browser.sh" \
+    "apps/RChromium/Open in R Chromium=<built opener>"
 ```
 
 The package gets six file attributes and no others, and the script checks
@@ -262,7 +268,8 @@ the same icon, its own signature application/x-vnd.rchromium-native and the
 ELF application type. Revisions up to -31 also carried `SYS:PACKAGE`
 attributes of an installed rchromium_x86 on a dozen files and an icon on
 `content_shell.pak`, copied along from package to package; -32 has only
-these six.
+these six. `Open in R Chromium` (from -36) adds three: the ELF application
+type, its signature application/x-vnd.rainygirl-RChromium-open and the icon.
 
 A rebuilt binary goes in the same way:
 `"apps/RChromium/R Chromium=<content_shell stripped with strip-x86>"`
@@ -274,7 +281,8 @@ attributes in their build tree's attribute emulation, which files them by
 inode number and never forgets a deleted file's, so stale entries could
 attach a dead file's icon to a new one; the script runs them with a private
 copy of their libraries whose emulation uses an empty directory of the run.
-The script makes every file it writes mode 755; give documentation 644.
+A file the script writes over keeps its mode; a new one gets 755, or 644
+under `documentation/` (up to -35 it made every file it wrote 755).
 
 - **Compression.** `package create` defaults to level 9. On the 1.33 GHz
   Atom that ran for more than two hours without finishing. `-0` took one

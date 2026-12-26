@@ -3,6 +3,10 @@
 #include <Application.h>
 #include <Message.h>
 
+#include <memory>
+
+#include "haiku_beapi_looper.h"
+
 namespace ui {
 
 HaikuApplication::HaikuApplication() : thread_(&HaikuApplication::Run, this) {
@@ -28,7 +32,9 @@ bool HaikuApplication::IsValid() const {
 }
 
 void HaikuApplication::Run() {
-  BApplication application("application/x-vnd.rchromium-native");
+  std::unique_ptr<BApplication> owner(
+      CreateHaikuApplication("application/x-vnd.rchromium-native"));
+  BApplication& application = *owner;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (application.InitCheck() == B_OK)

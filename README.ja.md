@@ -105,6 +105,27 @@ sh install.sh /path/to/dir/with/content_shell
   ウィンドウを閉じるとそのページが閉じ、最後のウィンドウを閉じると R Chromium
   が終了します。
 
+## 既定のブラウザ
+
+R Chromium が自分から既定のブラウザになることはありません。ほかのアプリ
+(メール、Terminal の `open https://...`、R oca、文書の中のリンク) で開く
+リンクと HTML ファイルを R Chromium で開くには、リストボタン (≡) から
+**Default browser...** で **Make default** を選ぶか、
+`rchromium --default-browser on` を実行します。もう一度開いて **Stop using
+R Chromium** を選ぶと (または `rchromium --default-browser off`)、もとの
+アプリに、記録がなければ WebPositive に戻します。
+`rchromium --default-browser status` は `on` か `off` を表示します。
+
+`application/x-vnd.Be.URL.http`、`application/x-vnd.Be.URL.https`、
+`text/html` の優先アプリケーションを R Chromium にし (FileTypes で変えるのと
+同じです)、リンクはランチャー (`application/x-vnd.rainygirl-RChromium`)、HTML
+ファイルはその隣の **Open in R Chromium**
+(`application/x-vnd.rainygirl-RChromium-open`) が受け取ります。Open in R
+Chromium は Tracker や `open` が送るファイルをランチャーに渡す小さなアプリです。
+もとのアプリは `~/config/settings/rchromium/default-browser` に
+記録します。R Chromium がすでに動いていればリンクはその新しいウィンドウで
+開き、動いていなければリンクを開いて起動します。
+
 ## メモリプロファイル
 
 ランチャーは RAM の量 (`sysinfo -mem`) を読んでプロファイルを選びます。

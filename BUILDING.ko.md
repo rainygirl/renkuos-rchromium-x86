@@ -248,11 +248,17 @@ text/x-shellscript, `BEOS:APP_SIG` application/x-vnd.rainygirl-RChromium이,
 브라우저인 `R Chromium`에는 같은 아이콘, 자체 시그니처
 application/x-vnd.rchromium-native, ELF 애플리케이션 타입이 붙습니다. -31까지는
 설치된 rchromium_x86의 `SYS:PACKAGE` 속성 등이 패키지에서 패키지로 옮겨
-다녔으며, -32에는 이 여섯 개만 있습니다.
+다녔으며, -32에는 이 여섯 개만 있습니다. -36부터 들어가는 `Open in R Chromium`에는
+ELF 애플리케이션 타입, 자체 시그니처 application/x-vnd.rainygirl-RChromium-open,
+아이콘의 세 개가 더 붙습니다.
 -31부터는 `packaging/launcher.conf.example`도 `apps/RChromium/launcher.conf.example`로
-런처 옆에 넣습니다. `sh tests/launcher-test.sh`는 가짜 `sysinfo`로 런처의 선택을
+런처 옆에 넣고, -36부터는 `packaging/default-browser.sh`와
+`Open in R Chromium`(`packaging/opener/`, `sh packaging/opener/build.sh
+<cross-tools>/bin/i586-pc-haiku-g++ "" <출력 파일>`로 빌드해 strip; README
+"기본 브라우저")도 넣습니다. `sh tests/launcher-test.sh`는 가짜 `sysinfo`로 런처의 선택을
 시험합니다(`bash`만 있으면 됨).
-스크립트는 쓰는 파일을 모두 755로 만드니 문서는 644로 두십시오.
+스크립트가 덮어쓰는 파일은 원래 모드를 유지하고, 새 파일은 755(`documentation/`
+아래는 644)가 됩니다(-35까지는 쓰는 파일을 모두 755로 만들었습니다).
 
 릴리스 배포는 메인테이너가 합니다.
 

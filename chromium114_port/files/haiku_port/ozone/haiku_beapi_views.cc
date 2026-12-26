@@ -58,6 +58,9 @@
 
 #include <math.h>
 #include <time.h>
+#include <unistd.h>
+
+#include <image.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -83,6 +86,12 @@
 #include "ui/events/keycodes/keyboard_code_conversion.h"
 #include "ui/gfx/geometry/point_conversions.h"
 #include "ui/platform_window/platform_window_delegate.h"
+
+// The command line, as libroot keeps it (BApplication reads these too).
+extern "C" {
+extern int __libc_argc;
+extern char** __libc_argv;
+}
 
 namespace ui {
 namespace {
@@ -635,6 +644,7 @@ constexpr uint32 kMsgExtensionAction = 'rchX';
 constexpr uint32 kMsgNewWindow = 'rchN';
 constexpr uint32 kMsgAddressEdited = 'rchE';
 constexpr uint32 kMsgSuggestionPicked = 'rchP';
+constexpr uint32 kMsgDefaultBrowser = 'rchY';
 
 constexpr float kChromeHeight = 30.0f;
 constexpr float kButtonSize = 24.0f;
@@ -1426,6 +1436,7 @@ class AddressEscapeFilter : public BMessageFilter {
 };
 
 void ShowDownloadsWindow();
+void RunDefaultBrowserScript();
 
 // Pages worth keeping in the history: not about:blank, data: or the like.
 bool IsHistoryURL(const std::string& url) {
@@ -1887,6 +1898,9 @@ class BrowserChromeView : public BView {
       case kMsgShowDownloads:
         ShowDownloadsWindow();
         return;
+      case kMsgDefaultBrowser:
+        RunDefaultBrowserScript();
+        return;
       case kMsgInstall:
         client_->OnInstall();
         return;
@@ -2005,6 +2019,9 @@ class BrowserChromeView : public BView {
                                 new BMessage(kMsgShowHistory)));
     menu->AddItem(new BMenuItem("Downloads" B_UTF8_ELLIPSIS,
                                 new BMessage(kMsgShowDownloads)));
+    menu->AddSeparatorItem();
+    menu->AddItem(new BMenuItem("Default browser" B_UTF8_ELLIPSIS,
+                                new BMessage(kMsgDefaultBrowser)));
     menu->SetTargetForItems(this);
     menu->SetAsyncAutoDestruct(true);
     const BRect frame = bookmarks_->ConvertToScreen(bookmarks_->Bounds());
@@ -2824,5 +2841,189 @@ void HaikuDownloadsUpdate(uint32_t id,
   message.AddInt32("state", dl_state);
   g_downloads_window->PostMessage(&message);
 }
+
+namespace {
+
+// Links and files from other applications. With R Chromium as the default
+// browser (packaging/default-browser.sh), Haiku starts the launcher with the
+// link; when the browser already runs, the launcher hands the link to it as a
+// B_ARGV_RECEIVED message (`hey <team> _ARG ...`) and ends. Tracker's "Open
+// with" and drops on the icon arrive as B_REFS_RECEIVED. Each opens in a new
+// window, on the UI thread, through SetOpenURLCallback(); until that is set
+// they wait here.
+struct OpenURLTarget {
+  base::Lock lock;
+  scoped_refptr<base::SingleThreadTaskRunner> task_runner;
+  base::RepeatingCallback<void(const std::string&)> callback;
+  std::vector<std::string> pending;
+};
+
+OpenURLTarget& GetOpenURLTarget() {
+  static base::NoDestructor<OpenURLTarget> target;
+  return *target;
+}
+
+void OpenFromOtherApp(const std::string& text) {
+  OpenURLTarget& target = GetOpenURLTarget();
+  base::AutoLock guard(target.lock);
+  if (!target.task_runner || !target.callback) {
+    target.pending.push_back(text);
+    return;
+  }
+  target.task_runner->PostTask(FROM_HERE,
+                               base::BindOnce(target.callback, text));
+}
+
+// The addresses and files of a command line: every argument after the first
+// that is not a switch.
+std::vector<std::string> NonSwitchArgs(int32 argc, const char* const* argv) {
+  std::vector<std::string> args;
+  for (int32 i = 1; i < argc; i++) {
+    if (argv[i] != nullptr && argv[i][0] != '\0' && argv[i][0] != '-')
+      args.push_back(argv[i]);
+  }
+  return args;
+}
+
+void ReplyOpened(BMessage* message) {
+  // The launcher waits for this answer: without it (an older browser, which
+  // ignores the message) it starts a browser of its own instead.
+  if (message == nullptr || !message->IsSourceWaiting())
+    return;
+  BMessage reply(B_REPLY);
+  reply.AddBool("rchromium:opened", true);
+  message->SendReply(&reply);
+}
+
+class BrowserApplication : public BApplication {
+ public:
+  explicit BrowserApplication(const char* signature)
+      : BApplication(signature) {}
+
+  void ArgvReceived(int32 argc, char** argv) override {
+    BMessage* message = CurrentMessage();
+    // BApplication posts the browser's own command line to itself at start;
+    // the browser opens that by itself.
+    if (message == nullptr || !message->IsSourceRemote())
+      return;
+    const char* cwd = nullptr;
+    if (message->FindString("cwd", &cwd) != B_OK)
+      cwd = nullptr;
+    std::vector<std::string> items = NonSwitchArgs(argc, argv);
+    // The roster can also send a browser it has just started (through the
+    // launcher, which becomes the browser) the arguments it was started
+    // with. Those are on the command line already: open them once.
+    if (!startup_args_checked_) {
+      startup_args_checked_ = true;
+      if (!items.empty() &&
+          items == NonSwitchArgs(__libc_argc, __libc_argv)) {
+        ReplyOpened(message);
+        return;
+      }
+    }
+    for (std::string item : items) {
+      // A relative file name, from a shell somewhere else.
+      if (item[0] != '/' && item.find(':') == std::string::npos &&
+          cwd != nullptr) {
+        BPath path(cwd, item.c_str());
+        if (path.InitCheck() == B_OK && BEntry(path.Path()).Exists())
+          item = path.Path();
+      }
+      OpenFromOtherApp(item);
+    }
+    ReplyOpened(message);
+  }
+
+  void RefsReceived(BMessage* message) override {
+    entry_ref ref;
+    for (int32 i = 0; message->FindRef("refs", i, &ref) == B_OK; i++) {
+      BPath path(&ref);
+      if (path.InitCheck() == B_OK)
+        OpenFromOtherApp(path.Path());
+    }
+    ReplyOpened(message);
+  }
+
+ private:
+  bool startup_args_checked_ = false;
+};
+
+int32 WaitForTeam(void* data) {
+  status_t result;
+  wait_for_thread(static_cast<thread_id>(reinterpret_cast<addr_t>(data)),
+                  &result);
+  return 0;
+}
+
+}  // namespace
+
+BApplication* CreateHaikuApplication(const char* signature) {
+  return new BrowserApplication(signature);
+}
+
+void SetOpenURLCallback(
+    base::RepeatingCallback<void(const std::string&)> callback) {
+  OpenURLTarget& target = GetOpenURLTarget();
+  std::vector<std::string> pending;
+  {
+    base::AutoLock guard(target.lock);
+    target.task_runner = base::SingleThreadTaskRunner::GetCurrentDefault();
+    target.callback = std::move(callback);
+    pending.swap(target.pending);
+  }
+  for (const std::string& text : pending)
+    OpenFromOtherApp(text);
+}
+
+namespace {
+
+// "Default browser..." in the menu: default-browser.sh, next to the launcher
+// in apps/RChromium, shows what R Chromium is and offers to make it the
+// default web browser or to stop.
+void RunDefaultBrowserScript() {
+  BPath script;
+  image_info info;
+  int32 cookie = 0;
+  while (get_next_image_info(B_CURRENT_TEAM, &cookie, &info) == B_OK) {
+    if (info.type != B_APP_IMAGE)
+      continue;
+    BPath dir;
+    if (BPath(info.name).GetParent(&dir) != B_OK)
+      break;
+    static const char* const kPlaces[] = {"default-browser.sh",
+                                          "../default-browser.sh"};
+    for (const char* place : kPlaces) {
+      BPath candidate(dir.Path(), place, true);
+      if (candidate.InitCheck() == B_OK &&
+          BEntry(candidate.Path()).Exists()) {
+        script = candidate;
+        break;
+      }
+    }
+    break;
+  }
+  if (script.InitCheck() != B_OK) {
+    BAlert* alert = new BAlert("Default browser",
+                               "default-browser.sh is missing from R "
+                               "Chromium's folder: reinstall the package.",
+                               "OK", nullptr, nullptr, B_WIDTH_AS_USUAL,
+                               B_STOP_ALERT);
+    alert->Go(nullptr);
+    return;
+  }
+  const char* args[] = {"/bin/sh", script.Path(), "ask", nullptr};
+  thread_id team = load_image(3, args, const_cast<const char**>(environ));
+  if (team < B_OK)
+    return;
+  resume_thread(team);
+  // Collect its exit status, so it does not linger as a dead child.
+  thread_id waiter = spawn_thread(
+      WaitForTeam, "default browser", B_LOW_PRIORITY,
+      reinterpret_cast<void*>(static_cast<addr_t>(team)));
+  if (waiter >= B_OK)
+    resume_thread(waiter);
+}
+
+}  // namespace
 
 }  // namespace ui
