@@ -148,6 +148,44 @@ class BrowserNativeWindow : public BWindow {
     BWindow::MessageReceived(message);
   }
 
+  // BWindow eats every key pressed with Command: it runs the shortcut, or
+  // drops the key when there is none. In the page that left Command+C, V, X,
+  // A and Z doing nothing -- the default B_COPY and friends went to the
+  // canvas, which has no text of its own -- so the page gets those keys as
+  // they are (EventFlagsFromHaiku reads Command as Control). Command+Q, the
+  // window's own shortcuts (W, N, T, L, the arrows) and the system's
+  // Control+Command ones stay with the window.
+  void DispatchMessage(BMessage* message, BHandler* target) override {
+    if (message->what == B_KEY_DOWN && target != nullptr &&
+        target == CurrentFocus() && IsPageShortcut(message)) {
+      BView* canvas = FindView("Chromium canvas");
+      if (canvas != nullptr && target == canvas) {
+        canvas->MessageReceived(message);
+        return;
+      }
+    }
+    BWindow::DispatchMessage(message, target);
+  }
+
+  bool IsPageShortcut(BMessage* message) {
+    int32 mods = 0;
+    const char* bytes = nullptr;
+    if (message->FindInt32("modifiers", &mods) != B_OK ||
+        (mods & B_COMMAND_KEY) == 0 || (mods & B_CONTROL_KEY) != 0 ||
+        message->FindString("bytes", &bytes) != B_OK || bytes == nullptr ||
+        bytes[0] == '\0')
+      return false;
+    const uint32 key = static_cast<uint8>(bytes[0]);
+    if (key == 'q' || key == 'Q' || key == B_ESCAPE || key == B_TAB)
+      return false;
+    switch (key) {
+      case 'x': case 'X': case 'c': case 'C':
+      case 'v': case 'V': case 'a': case 'A':
+        return true;  // BWindow's own B_CUT, B_COPY, B_PASTE, B_SELECT_ALL
+    }
+    return !HasShortcut(key, mods);
+  }
+
   // With the window locked. `where` is on the screen; the callback runs on
   // `task_runner`.
   void ShowImageMenu(BPoint where,
@@ -645,6 +683,7 @@ constexpr uint32 kMsgNewWindow = 'rchN';
 constexpr uint32 kMsgAddressEdited = 'rchE';
 constexpr uint32 kMsgSuggestionPicked = 'rchP';
 constexpr uint32 kMsgDefaultBrowser = 'rchY';
+constexpr uint32 kMsgFocusAddress = 'rchU';
 
 constexpr float kChromeHeight = 30.0f;
 constexpr float kButtonSize = 24.0f;
@@ -1851,6 +1890,11 @@ class BrowserChromeView : public BView {
       case kMsgReloadStop:
         client_->OnReloadOrStop();
         return;
+      case kMsgFocusAddress:
+        // Command+L: the address, selected, ready to be typed over.
+        address_->MakeFocus(true);
+        address_->TextView()->SelectAll();
+        return;
       case kMsgGo:
         suggestions_->Hide();
         client_->OnNavigate(address_->Text() != nullptr ? address_->Text()
@@ -2188,6 +2232,14 @@ int AttachBrowserChrome(gfx::AcceleratedWidget widget,
   // The window sees these before the page does.
   native->AddShortcut('N', B_COMMAND_KEY, new BMessage(kMsgNewWindow), chrome);
   native->AddShortcut('T', B_COMMAND_KEY, new BMessage(kMsgNewWindow), chrome);
+  // As in WebPositive. In the address field BWindow gives Command+arrow to
+  // the field (start and end of the line) before any shortcut.
+  native->AddShortcut(B_LEFT_ARROW, B_COMMAND_KEY, new BMessage(kMsgBack),
+                      chrome);
+  native->AddShortcut(B_RIGHT_ARROW, B_COMMAND_KEY, new BMessage(kMsgForward),
+                      chrome);
+  native->AddShortcut('L', B_COMMAND_KEY, new BMessage(kMsgFocusAddress),
+                      chrome);
   native->Unlock();
 
   // After unlocking: SetTopInset() grows the window and moves the content view
