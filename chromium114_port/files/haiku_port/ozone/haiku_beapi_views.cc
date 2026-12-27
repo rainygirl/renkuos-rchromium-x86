@@ -77,6 +77,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "haiku_beapi_looper.h"
 #include "haiku_browser_chrome.h"
+#include "haiku_passkeys_bridge.h"
 #include "haiku_event_translation.h"
 #include "haiku_window_manager.h"
 #include "ui/events/base_event_utils.h"
@@ -684,6 +685,7 @@ constexpr uint32 kMsgAddressEdited = 'rchE';
 constexpr uint32 kMsgSuggestionPicked = 'rchP';
 constexpr uint32 kMsgDefaultBrowser = 'rchY';
 constexpr uint32 kMsgFocusAddress = 'rchU';
+constexpr uint32 kMsgShowPasskeys = 'rchQ';
 
 constexpr float kChromeHeight = 30.0f;
 constexpr float kButtonSize = 24.0f;
@@ -1942,6 +1944,9 @@ class BrowserChromeView : public BView {
       case kMsgShowDownloads:
         ShowDownloadsWindow();
         return;
+      case kMsgShowPasskeys:
+        HaikuShowPasskeysWindow();
+        return;
       case kMsgDefaultBrowser:
         RunDefaultBrowserScript();
         return;
@@ -2054,7 +2059,8 @@ class BrowserChromeView : public BView {
   }
 
  private:
-  // The menu button: Bookmarks, History and Downloads, dropped below it.
+  // The menu button: Bookmarks, History, Downloads and Passkeys, dropped
+  // below it.
   void ShowMenu() {
     BPopUpMenu* menu = new BPopUpMenu("menu", false, false);
     menu->AddItem(new BMenuItem("Bookmarks" B_UTF8_ELLIPSIS,
@@ -2063,6 +2069,8 @@ class BrowserChromeView : public BView {
                                 new BMessage(kMsgShowHistory)));
     menu->AddItem(new BMenuItem("Downloads" B_UTF8_ELLIPSIS,
                                 new BMessage(kMsgShowDownloads)));
+    menu->AddItem(new BMenuItem(HaikuPasskeysMenuLabel(),
+                                new BMessage(kMsgShowPasskeys)));
     menu->AddSeparatorItem();
     menu->AddItem(new BMenuItem("Default browser" B_UTF8_ELLIPSIS,
                                 new BMessage(kMsgDefaultBrowser)));

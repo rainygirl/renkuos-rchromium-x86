@@ -52,6 +52,7 @@ line this port stops at while it is still a gcc build.
 | `port/port-recaptcha-time.py` | reCAPTCHA's own 10-15 s timers run six times as long, so it starts on a slow CPU (the VAIO P's Atom) |
 | `port/port-shell-chrome-object.py` | `chrome.loadTimes()`, `chrome.csi()` and `chrome.app` on every page, as in Chrome; without them Google's sign-in says "This browser or app may not be secure" |
 | `port/port-shell-downloads.py` | downloads save to `~/Downloads` (content_shell cancels them off Windows) and feed the native Downloads window in `haiku_beapi_views.cc` (with `files/content/shell/browser/haiku_download_ui.*`) |
+| `port/port-shell-passkeys.py` | passkeys: a platform authenticator in the browser process, keys in Haiku's KeyStore under an R Chromium PIN (with `files/content/shell/browser/haiku_passkeys.*` and `files/haiku_port/ozone/haiku_passkeys_*`) |
 | `files/` | 39 whole files this port adds |
 
 `port-fd0-workaround.py` is new and is not a carry-over: the block it installs

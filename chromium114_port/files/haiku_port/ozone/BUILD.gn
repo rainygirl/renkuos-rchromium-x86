@@ -18,6 +18,11 @@ source_set("beapi_views") {
     "haiku_beapi_views.cc",
     "haiku_browser_chrome.h",
     "haiku_ime_event.h",
+
+    # R Chromium passkeys: the KeyStore, the PIN dialogs and the Passkeys
+    # window, for content/shell/browser/haiku_passkeys.cc.
+    "haiku_passkeys_beapi.cc",
+    "haiku_passkeys_bridge.h",
   ]
 
   configs -= [ "//build/config/compiler:no_rtti" ]
@@ -58,6 +63,7 @@ source_set("ozone") {
     "haiku_ime_event.h",
     "haiku_input_method.cc",
     "haiku_input_method.h",
+    "haiku_passkeys_bridge.h",
     "haiku_screen.cc",
     "haiku_screen.h",
     "haiku_surface_factory.cc",

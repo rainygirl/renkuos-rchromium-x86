@@ -8,6 +8,7 @@
 
 #include "base/no_destructor.h"
 #include "content/shell/browser/haiku_toolbar.h"
+#include "content/shell/browser/haiku_passkeys.h"
 
 #include "base/containers/contains.h"
 #include "build/build_config.h"
@@ -738,6 +739,11 @@ void ShellPlatformDelegate::CreatePlatformWindow(
     shell_data.chrome->ScheduleTestInstall();
     const int inset =
         ui::AttachBrowserChrome(shell_data.widget, shell_data.chrome);
+    // Menu -> Passkeys... -> Change PIN works on this profile's passkeys.
+    if (shell->web_contents()) {
+      HaikuPasskeysAttach(
+          shell->web_contents()->GetBrowserContext()->GetPath());
+    }
     fprintf(stderr, "[RCH] AttachBrowserChrome widget=%lu inset=%d\n",
             static_cast<unsigned long>(shell_data.widget), inset);
   } else {
